@@ -4,7 +4,7 @@ export const DEFAULT_TERM = "2026-2027学年第一学期";
 export const DEFAULT_TERM_CODE = "271";
 export const TOTAL_WEEKS = 16;
 export const MAX_PERIODS = 12;
-export const CATALOG_SCHEMA_VERSION = 3;
+export const CATALOG_SCHEMA_VERSION = 4;
 
 export const PERIOD_TIMES: readonly PeriodTimeInfo[] = [
   { period: 1, time: "08:00-08:45" },

@@ -1,8 +1,4 @@
-import {
-  type CategoryMappingRule,
-  courseNameKey,
-  mapCategory,
-} from "./categories";
+import { type CategoryMappingRule, courseNameKey, mapCategory } from "./categories";
 import {
   type CompletedEntryInput,
   type CompletedOverrideInput,
@@ -25,6 +21,8 @@ export interface CourseMetaEntry {
   completed_norm: string;
   completed_raw: string;
   completed_terms: string;
+  gen_ed_norm: string;
+  gen_ed_raw: string;
   offering_norm: string;
   offering_raw: string;
   course_name: string;
@@ -55,6 +53,7 @@ export interface OfferingMetaInput {
   course_name?: unknown;
   credits?: unknown;
   category_raw?: unknown;
+  source?: unknown;
   alias_codes?: readonly string[];
   raw_json?: string | null;
 }
@@ -80,6 +79,8 @@ function emptyCourseMeta(): CourseMetaEntry {
     completed_norm: "",
     completed_raw: "",
     completed_terms: "",
+    gen_ed_norm: "",
+    gen_ed_raw: "",
     offering_norm: "",
     offering_raw: "",
     course_name: "",
@@ -114,18 +115,10 @@ export function buildCourseMeta(input: BuildCourseMetaInput): CourseMetaMap {
     const codeText = cleanText(code);
     const nKey = courseNameKey(name);
     let item = codeText ? meta.get(codeText) : undefined;
-    if (item === undefined && nKey) {
-      item = meta.get(`name:${nKey}`);
-    }
-    if (item === undefined) {
-      item = emptyCourseMeta();
-    }
-    if (codeText) {
-      meta.set(codeText, item);
-    }
-    if (nKey && !meta.has(`name:${nKey}`)) {
-      meta.set(`name:${nKey}`, item);
-    }
+    if (item === undefined && nKey) item = meta.get(`name:${nKey}`);
+    if (item === undefined) item = emptyCourseMeta();
+    if (codeText) meta.set(codeText, item);
+    if (nKey && !meta.has(`name:${nKey}`)) meta.set(`name:${nKey}`, item);
     return item;
   };
 
@@ -151,30 +144,22 @@ export function buildCourseMeta(input: BuildCourseMetaInput): CourseMetaMap {
   }
   for (const row of completedCourses) {
     if (!cleanText(row.course_code) && !cleanText(row.course_name)) continue;
-    const ov = overridesMap.get(
-      completedOverrideKey(row.term, row.course_code, row.course_name),
-    );
+    const ov = overridesMap.get(completedOverrideKey(row.term, row.course_code, row.course_name));
     const res = resolveCompletedEntry(row, ov);
     const item = ensureCourse(res.course_code, res.course_name);
     if (!item.course_name) item.course_name = res.course_name;
     if (!item.credits && res.credits) item.credits = res.credits;
     const raw = res.category_raw;
-    if (raw && (res.has_category_override || !item.completed_raw)) {
-      item.completed_raw = raw;
-    }
+    if (raw && (res.has_category_override || !item.completed_raw)) item.completed_raw = raw;
     const mapped = fastMap(raw);
-    if (mapped && (res.has_category_override || !item.completed_norm)) {
-      item.completed_norm = mapped;
-    }
+    if (mapped && (res.has_category_override || !item.completed_norm)) item.completed_norm = mapped;
     if (res.is_failed) {
       item.has_failed = true;
     } else {
       item.has_completed = true;
       const term = res.term;
       if (term) {
-        const terms = cleanText(item.completed_terms)
-          .split("|")
-          .filter(Boolean);
+        const terms = cleanText(item.completed_terms).split("|").filter(Boolean);
         if (!terms.includes(term)) {
           terms.push(term);
           item.completed_terms = terms.join("|");
@@ -202,20 +187,13 @@ export function buildCourseMeta(input: BuildCourseMetaInput): CourseMetaMap {
   let rank = 0;
   for (const [code, item] of meta.entries()) {
     if (code.startsWith("name:")) continue;
-    if (
-      !(
-        item.has_curriculum ||
-        item.has_completed ||
-        item.curriculum_norm ||
-        item.curriculum_raw ||
-        item.course_norm ||
-        item.course_raw ||
-        item.completed_norm ||
-        item.completed_raw
-      )
-    ) {
-      continue;
-    }
+    const hasData =
+      item.has_curriculum ||
+      item.has_completed ||
+      Boolean(item.curriculum_norm || item.curriculum_raw) ||
+      Boolean(item.course_norm || item.course_raw) ||
+      Boolean(item.completed_norm || item.completed_raw);
+    if (!hasData) continue;
     if (DIGIT_CODE_FULL_RE.test(code)) {
       digitRanks.set(code, [rank, item]);
     } else {
@@ -224,14 +202,13 @@ export function buildCourseMeta(input: BuildCourseMetaInput): CourseMetaMap {
     rank += 1;
   }
 
-  // 4. Offerings + O(1) alias_codes linking
+  // 4. Offerings + O(1) alias_codes linking + general_education tracking
   const aliasChecked = new Set<string>();
   for (const row of offerings) {
     const code = cleanText(row.course_code);
     if (!code) continue;
     const current = meta.get(code);
-    let item: CourseMetaEntry | null =
-      current && current.has_curriculum ? current : null;
+    let item: CourseMetaEntry | null = current && current.has_curriculum ? current : null;
 
     const aliasCodes = row.alias_codes;
     const rawJsonStr = row.raw_json ?? "";
@@ -278,20 +255,20 @@ export function buildCourseMeta(input: BuildCourseMetaInput): CourseMetaMap {
       if (bestItem !== null) {
         meta.set(code, bestItem);
         const nKey = courseNameKey(row.course_name);
-        if (nKey && !meta.has(`name:${nKey}`)) {
-          meta.set(`name:${nKey}`, bestItem);
-        }
+        if (nKey && !meta.has(`name:${nKey}`)) meta.set(`name:${nKey}`, bestItem);
         item = bestItem;
       }
     }
 
-    if (item === null) {
-      item = ensureCourse(code, row.course_name);
-    }
+    if (item === null) item = ensureCourse(code, row.course_name);
     if (!item.course_name) item.course_name = cleanText(row.course_name);
     if (!item.credits) item.credits = toNum(row.credits);
     const raw = cleanText(row.category_raw);
     const mapped = fastMap(raw);
+    if (cleanText(row.source) === "general_education") {
+      if (mapped && !item.gen_ed_norm) item.gen_ed_norm = mapped;
+      if (raw && !item.gen_ed_raw) item.gen_ed_raw = raw;
+    }
     if (mapped && !item.offering_norm) item.offering_norm = mapped;
     if (raw && !item.offering_raw) item.offering_raw = raw;
   }

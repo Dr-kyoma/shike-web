@@ -1,10 +1,10 @@
 # 拾课Web Zero-Privacy Forensic Audit Report
 
 - **Verdict**: **PASS**
-- **Audited At (UTC)**: `2026-12-24T08:12:47Z`
+- **Audited At (UTC)**: `2026-12-24T10:04:53Z`
 - **Target Workspace**: `拾课Web`
 - **Include `dist/`**: `True` (scanned: `True`)
-- **Files Scanned (text + binary)**: `179` (`11854.75 KB`)
+- **Files Scanned (text + binary)**: `180` (`11947.51 KB`)
 - **Skipped `*.png` Icons**: `6`
 - **Privacy Findings**: `0`
 
@@ -23,8 +23,8 @@
 
 | File | Valid JSON | Courses | Offerings | Terms |
 | --- | --- | ---: | ---: | ---: |
-| `dist/data/public-catalog.json` | `True` | `1805` | `6562` | `3` |
-| `public/data/public-catalog.json` | `True` | `1805` | `6562` | `3` |
+| `dist/data/public-catalog.json` | `True` | `1805` | `6563` | `3` |
+| `public/data/public-catalog.json` | `True` | `1805` | `6563` | `3` |
 
 ## Findings
 

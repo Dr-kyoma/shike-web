@@ -16,7 +16,6 @@ export interface SearchFilterBarProps {
 function countAdvancedFilters(f: SearchFilterState): number {
   let count = 0;
   if (f.category_norm.length > 0) count += f.category_norm.length;
-  if (f.curriculum_term.length > 0) count += 1;
   if (f.offering_term.length > 0) count += 1;
   if (f.credit_min !== null || f.credit_max !== null) count += 1;
   if (f.teacher.trim()) count += 1;
@@ -44,6 +43,8 @@ export function SearchFilterBar({
   const isOnlyThisTerm = filters.is_offered_this_term === true;
   const isOnlyUncompleted = filters.is_completed === false;
   const isHideConflicts = filters.hide_conflicts;
+  const isInCurriculum = filters.is_in_curriculum === true;
+  const isOutsideCurriculum = filters.is_in_curriculum === false;
   const isUncompletedRequiredThisTerm =
     filters.is_offered_this_term === true &&
     filters.is_completed === false &&
@@ -87,7 +88,7 @@ export function SearchFilterBar({
 
   return (
     <div className="space-y-2.5 min-w-0">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-2 min-w-0">
         {/* Single-row horizontally scrollable chip strip on mobile with snap */}
         <div
           role="region"
@@ -160,6 +161,24 @@ export function SearchFilterBar({
             className={chipClass(isGenEdOnline)}
           >
             通识网课
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={isInCurriculum}
+            onClick={() => onPatchFilters({ is_in_curriculum: isInCurriculum ? null : true })}
+            className={chipClass(isInCurriculum)}
+          >
+            培养方案内
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={isOutsideCurriculum}
+            onClick={() => onPatchFilters({ is_in_curriculum: isOutsideCurriculum ? null : false })}
+            className={chipClass(isOutsideCurriculum)}
+          >
+            方案外
           </button>
         </div>
 

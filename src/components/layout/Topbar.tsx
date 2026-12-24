@@ -41,6 +41,11 @@ export function Topbar() {
   useEffect(() => {
     const handleSlashKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const state = usePlannerStore.getState();
+      if (state.noticeOpen && state.noticeMandatory) {
+        e.preventDefault();
+        return;
+      }
       const target = e.target;
       if (
         target instanceof HTMLElement &&

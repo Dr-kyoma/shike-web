@@ -27,6 +27,15 @@ export function CourseResultCards({
       {rows.map((row) => {
         const selected = selectedKeys.has(row.key);
         const category = courseCategory(row);
+        const curriculumCategory = (row.curriculum_category_norm || "").trim();
+        const hasDualCategory = Boolean(
+          curriculumCategory &&
+            row.category_norm &&
+            curriculumCategory !== row.category_norm,
+        );
+        const dualTooltip = hasDualCategory
+          ? `本班次按「${row.category_norm}」开课，在你的培养方案中归属「${curriculumCategory}」，筛选任一板块均可命中`
+          : "";
         const isConflict = Boolean(row.conflict?.has_conflict);
 
         return (
@@ -68,6 +77,22 @@ export function CourseResultCards({
               {/* Badges */}
               <div className="flex flex-wrap gap-1.5">
                 <Badge variant="neutral" size="xs">{category}</Badge>
+                {hasDualCategory && (
+                  <Tooltip
+                    content={dualTooltip}
+                    side="top"
+                    className="w-60 whitespace-normal text-left leading-relaxed"
+                  >
+                    <Badge
+                      variant="accent"
+                      size="xs"
+                      className="cursor-help"
+                      title={dualTooltip}
+                    >
+                      方案: {curriculumCategory}
+                    </Badge>
+                  </Tooltip>
+                )}
                 {row.is_completed === 1 && <Badge variant="success" size="xs">已修</Badge>}
                 {row.has_failed === 1 && row.is_completed === 0 && (
                   <Badge

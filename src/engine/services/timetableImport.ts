@@ -220,6 +220,8 @@ export async function importTimetableFromFile(
         credits: null,
         category_norm: "",
         category_raw: "",
+        curriculum_category_norm: "",
+        all_categories: [],
         exam_type: "",
         term: "",
         curriculum_term: "",

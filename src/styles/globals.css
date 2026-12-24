@@ -161,25 +161,27 @@
   }
 }
 
-/* Single-row horizontally scrollable chip/tab strip with snap */
-.chip-scroller {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: inline proximity;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
+@layer components {
+  /* Single-row horizontally scrollable chip/tab strip with snap (overridable by @layer utilities e.g. sm:flex-wrap) */
+  .chip-scroller {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: inline proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
 
-.chip-scroller::-webkit-scrollbar {
-  display: none;
-}
+  .chip-scroller::-webkit-scrollbar {
+    display: none;
+  }
 
-.chip-scroller > * {
-  flex: none;
-  scroll-snap-align: start;
+  .chip-scroller > * {
+    flex: none;
+    scroll-snap-align: start;
+  }
 }
 
 /* Legacy WebKit scrollbar fallback gated cleanly */

@@ -21,6 +21,7 @@ import type { PlannerSliceCreator, UiSlice } from "../types";
 
 const initialTheme = readStoredTheme();
 const initialWeekState = loadInitialWeek();
+const initialAutoOpenNotice = shouldAutoOpenNotice();
 
 function syncWorkspaceHash(ws: WorkspaceId): void {
   if (typeof window === "undefined") return;
@@ -51,7 +52,8 @@ export const createUiSlice: PlannerSliceCreator<UiSlice> = (set, get) => ({
   theme: initialTheme,
   effectiveTheme: applyThemeToDocument(initialTheme),
   commandPaletteOpen: false,
-  noticeOpen: shouldAutoOpenNotice(),
+  noticeOpen: initialAutoOpenNotice,
+  noticeMandatory: initialAutoOpenNotice,
   manualOpen: false,
   manualSection: "quickstart",
   selectedRailOpen: false,
@@ -155,27 +157,58 @@ export const createUiSlice: PlannerSliceCreator<UiSlice> = (set, get) => ({
     get().setTheme(next);
   },
 
-  setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
-  setNoticeOpen: (open) => set({ noticeOpen: open }),
-  openManual: (section) =>
+  setCommandPaletteOpen: (open) => {
+    if (open && get().noticeOpen && get().noticeMandatory) return;
+    set({ commandPaletteOpen: open });
+  },
+  openNotice: (mandatory = false) =>
+    set({
+      noticeOpen: true,
+      noticeMandatory: Boolean(mandatory),
+      ...(mandatory
+        ? {
+            commandPaletteOpen: false,
+            manualOpen: false,
+            mobileNavOpen: false,
+            mobileMoreOpen: false,
+            selectedRailOpen: false,
+          }
+        : {}),
+    }),
+  closeNotice: () => set({ noticeOpen: false, noticeMandatory: false }),
+  setNoticeOpen: (open, mandatory = false) =>
+    set({
+      noticeOpen: open,
+      noticeMandatory: open ? Boolean(mandatory) : false,
+    }),
+  openManual: (section) => {
+    if (get().noticeOpen && get().noticeMandatory) return;
     set((state) => ({
       manualOpen: true,
       mobileNavOpen: false,
       mobileMoreOpen: false,
       manualSection: section ? section : state.manualSection || "quickstart",
-    })),
+    }));
+  },
   closeManual: () => set({ manualOpen: false }),
-  setSelectedRailOpen: (open) =>
+  setSelectedRailOpen: (open) => {
+    if (open && get().noticeOpen && get().noticeMandatory) return;
     set((state) => ({
       selectedRailOpen: open,
       mobileMoreOpen: open ? false : state.mobileMoreOpen,
-    })),
-  setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
-  setMobileMoreOpen: (open) =>
+    }));
+  },
+  setMobileNavOpen: (open) => {
+    if (open && get().noticeOpen && get().noticeMandatory) return;
+    set({ mobileNavOpen: open });
+  },
+  setMobileMoreOpen: (open) => {
+    if (open && get().noticeOpen && get().noticeMandatory) return;
     set((state) => ({
       mobileMoreOpen: open,
       selectedRailOpen: open ? false : state.selectedRailOpen,
-    })),
+    }));
+  },
   openExportPreview: (payload) => set({ exportPreview: payload }),
   closeExportPreview: () => set({ exportPreview: null }),
   setPwaUpdateAvailable: (available) => set({ pwaUpdateAvailable: available }),

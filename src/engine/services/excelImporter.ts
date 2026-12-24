@@ -12,9 +12,12 @@ import {
   PUBLIC_KEYS,
   TERM_FIELD_ALIASES,
   cleanText,
+  combineCategoryParts,
   combineTime,
   containsOnlineKeyword,
+  extractCombinedCategory,
   extractCourseCodeName,
+  findCategoryColumns,
   findColumn,
   findFirstColumn,
   looksLikeTermTitle,
@@ -406,7 +409,11 @@ class WorkingImporter {
       const creditCol = findColumn(cols, ["学分"], ["学分"]);
       const earnedCol = findColumn(cols, ["获得学分"], ["获得学分"]);
       const scoreCol = findColumn(cols, ["成绩"], ["成绩"]);
-      const catCol = findFirstColumn(cols, CATEGORY_FIELD_ALIASES);
+      let catCols = findCategoryColumns(cols, true);
+      if (catCols.length === 0) {
+        const fallbackCat = findFirstColumn(cols, CATEGORY_FIELD_ALIASES);
+        if (fallbackCat) catCols = [fallbackCat];
+      }
       const termCol = findFirstColumn(cols, TERM_FIELD_ALIASES);
 
       if (!courseCol && !codeCol) {
@@ -453,7 +460,7 @@ class WorkingImporter {
             rjson,
           );
         }
-        const catRaw = catCol ? String(rec[catCol] ?? "") : "";
+        const catRaw = extractCombinedCategory(rec, catCols);
 
         const compRow: CompletedCourseStoreRow = {
           id: this.personal.next_ids.completed_courses++,
@@ -495,7 +502,7 @@ class WorkingImporter {
       const courseCol = findFirstColumn(cols, COURSE_FIELD_ALIASES);
       const codeCol = findColumn(cols, ["课程代码", "课程编码"], ["代码", "编码"]);
       const creditCol = findColumn(cols, ["学分"], ["学分"]);
-      const catCol = findColumn(cols, ["课程类别", "类别"], ["课程类别", "类别"]);
+      const catCols = findCategoryColumns(cols, false);
       const statusCol = findColumn(cols, ["课程地位"], ["课程地位", "地位"]);
       const examCol = findColumn(cols, ["考核方式"], ["考核"]);
       const htCol = findColumn(cols, ["总学时"], ["总学时"]);
@@ -540,7 +547,7 @@ class WorkingImporter {
             rjson,
           );
         }
-        const catRaw = catCol ? String(rec[catCol] ?? "") : "";
+        const catRaw = extractCombinedCategory(rec, catCols);
         const cStatus = statusCol ? String(rec[statusCol] ?? "") : "";
         const isRequired: 0 | 1 = catRaw.includes("必修") || cStatus.includes("必修") ? 1 : 0;
 
@@ -622,7 +629,7 @@ class WorkingImporter {
       const codeCol = findColumn(cols, ["课程代码", "课程编码"], ["课程代码", "课程编码"]);
       const nameCol = findColumn(cols, ["课程名称", "课程名"], ["课程名称", "课程名"]);
       const creditCol = findColumn(cols, ["学分"], ["学分"]);
-      const catCol = findColumn(cols, ["课程类别", "类别"], ["课程类别", "类别"]);
+      const catCols = findCategoryColumns(cols, true);
       const teacherCol = findColumn(cols, ["主讲教师姓名", "教师"], ["教师姓名", "教师"]);
       const classCol = findColumn(cols, ["行政班级", "上课班级名称"], ["行政班级", "上课班级"]);
       const locCol = findColumn(cols, ["上课地点", "地点"], ["上课地点", "地点"]);
@@ -673,7 +680,7 @@ class WorkingImporter {
             rjson,
           );
         }
-        const catRaw = catCol ? cleanText(rec[catCol]) : "";
+        const catRaw = extractCombinedCategory(rec, catCols);
         const timeRaw = combineTime(rec, cols);
         const teacher = teacherCol ? cleanText(rec[teacherCol]) : "";
         const className = classCol ? cleanText(rec[classCol]) : "";
@@ -769,7 +776,12 @@ class WorkingImporter {
       const codeCol = findColumn(cols, ["课程代码", "课程编码"], ["课程代码", "课程编码"]);
       const nameCol = findColumn(cols, ["课程名称", "课程名"], ["课程名称", "课程名"]);
       const creditCol = findColumn(cols, ["新学分", "学分"], ["学分"]);
-      const catCol = findColumn(cols, ["模块", "类别", "课程类别"], ["模块", "类别"]);
+      let catCol = findColumn(cols, ["模块"], ["模块"]);
+      let extraCatCols = findCategoryColumns(cols, false).filter((c) => c !== catCol);
+      if (!catCol && extraCatCols.length > 0) {
+        catCol = extraCatCols[0];
+        extraCatCols = extraCatCols.slice(1);
+      }
       const locCol = findColumn(cols, ["课程归属", "外校慕课平台"], ["课程归属", "平台"]);
       const noteCol = findColumn(cols, ["备注"], ["备注"]);
       const teachCol = findColumn(cols, ["授课方式", "教学方式"], ["授课方式", "教学方式"]);
@@ -792,16 +804,20 @@ class WorkingImporter {
       for (const rec of records) {
         const rowIndex = rec._raw_row_index;
         const rjson = rowToJson(rows[rowIndex - 1] ?? []);
-        let catRaw = "";
+        const catParts: string[] = [];
         if (catCol) {
           const val = cleanText(rec[catCol]);
           if (val) {
             lastCat = val;
-            catRaw = val;
+            catParts.push(val);
           } else {
-            catRaw = lastCat;
+            catParts.push(lastCat);
           }
         }
+        for (const c of extraCatCols) {
+          catParts.push(cleanText(rec[c]));
+        }
+        const catRaw = combineCategoryParts(catParts);
         const [code, name] = extractCourseCodeName(
           nameCol ? rec[nameCol] : "",
           codeCol ? rec[codeCol] : "",

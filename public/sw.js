@@ -2,10 +2,11 @@
    Shike Web ("拾课") Service Worker — Relative-Path Safe (Subpath & Root)
    ========================================================================== */
 
-const SHELL_CACHE = "shike-shell-v1";
-const ASSETS_CACHE = "shike-assets-v1";
-const CATALOG_CACHE_PREFIX = "shike-catalog-";
-const META_CACHE = "shike-meta-v1";
+const CACHE_VERSION = "shike-web-v2.3.0";
+const SHELL_CACHE = `${CACHE_VERSION}-shell`;
+const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
+const CATALOG_CACHE_PREFIX = `${CACHE_VERSION}-catalog-`;
+const META_CACHE = `${CACHE_VERSION}-meta`;
 
 const PRECACHE_URLS = [
   "./",

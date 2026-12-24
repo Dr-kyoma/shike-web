@@ -8,9 +8,10 @@ import type {
 } from "@/api/types";
 import {
   cleanText,
+  intOrNone,
   isRequiredInCurriculum,
   metaForCourse,
-  resolveCategory,
+  resolveGraduationCategory,
   resolvedCourseIdentity,
   toNum,
 } from "../domain";
@@ -134,8 +135,13 @@ export function getGraduationProgress(
     const key = resolvedCourseIdentity(raw, meta);
     if (!key || completedSeen.has(key)) continue;
     const itemMeta = metaForCourse(meta, raw);
+    const oid = intOrNone(raw.offering_id);
+    const offRow = oid !== null ? snapshot.by_offering_id.get(oid) : undefined;
     const credits = toNum(raw.credits) || toNum(itemMeta?.credits);
-    let [catNorm, catRaw] = resolveCategory(raw, meta, rules);
+    let [catNorm, catRaw] = resolveGraduationCategory(raw, meta, rules, {
+      offeringCategoryRaw: offRow ? offRow.category_raw : "",
+      offeringCategoryNorm: offRow ? offRow.category_norm : "",
+    });
     const name = cleanText(raw.course_name) || cleanText(itemMeta?.course_name);
     const data = { ...raw, course_name: name };
     const isReq = isRequiredInCurriculum(data, meta) || toNum(raw.is_required) === 1;
@@ -177,8 +183,13 @@ export function getGraduationProgress(
     const key = resolvedCourseIdentity(raw, meta);
     if (!key || completedSeen.has(key) || committedSeen.has(key)) continue;
     const itemMeta = metaForCourse(meta, raw);
+    const oid = intOrNone(raw.offering_id);
+    const offRow = oid !== null ? snapshot.by_offering_id.get(oid) : undefined;
     const credits = toNum(raw.credits) || toNum(itemMeta?.credits);
-    const [catNorm, catRaw] = resolveCategory(raw, meta, rules);
+    const [catNorm, catRaw] = resolveGraduationCategory(raw, meta, rules, {
+      offeringCategoryRaw: offRow ? offRow.category_raw : "",
+      offeringCategoryNorm: offRow ? offRow.category_norm : "",
+    });
     const name = cleanText(raw.course_name) || cleanText(itemMeta?.course_name);
     const data = { ...raw, course_name: name };
     const detail = courseDetailRow(data, credits, catNorm, catRaw);

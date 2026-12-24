@@ -97,6 +97,8 @@ export function DetailTabPanels({
   onToggleOfferingTimetable,
 }: DetailTabPanelsProps) {
   const committedCourses = detail.committed_courses ?? [];
+  const curriculumCategoryNorm =
+    detail.summary?.is_in_curriculum === 1 ? (detail.summary.category_norm || "").trim() : "";
 
   if (activeTab === "current") {
     return (
@@ -114,6 +116,7 @@ export function DetailTabPanels({
             <OfferingCard
               key={offering.key}
               offering={offering}
+              curriculumCategoryNorm={curriculumCategoryNorm}
               isSelected={selectedKeys.has(offering.key)}
               isInTimetable={timetableKeys.has(offering.key)}
               conflict={offeringConflicts[offering.key] || null}
@@ -291,6 +294,7 @@ export function DetailTabPanels({
           <OfferingCard
             key={offering.key}
             offering={offering}
+            curriculumCategoryNorm={curriculumCategoryNorm}
             isSelected={selectedKeys.has(offering.key)}
             isInTimetable={timetableKeys.has(offering.key)}
             conflict={offeringConflicts[offering.key] || null}

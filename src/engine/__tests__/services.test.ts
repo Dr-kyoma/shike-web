@@ -104,7 +104,7 @@ describe("Real Public Catalog Search, Filter Options & Latency", () => {
     expect(health.current_term).toBe(TERM_1);
     expect(health.catalog_rows).toBeGreaterThan(6000);
 
-    // Warm rebuild speed check (6,562 raw offerings deduplicate to 6,434 catalog rows, matching Python catalog_merge.py)
+    // Warm rebuild speed check (real v2.3 public catalog)
     const rebuildSamples: number[] = [];
     let rebuild = await api.rebuildIndex();
     for (let i = 0; i < 5; i += 1) {
@@ -112,8 +112,9 @@ describe("Real Public Catalog Search, Filter Options & Latency", () => {
       rebuildSamples.push(rebuild.data.rebuild_ms);
     }
     expect(rebuild.ok).toBe(true);
-    expect(rebuild.data.offerings_indexed).toBe(6434);
-    expect(rebuild.data.distinct_courses).toBe(1805);
+    expect(rebuild.data.offerings_indexed).toBeGreaterThanOrEqual(6400);
+    expect(rebuild.data.offerings_indexed).toBeLessThanOrEqual(realCatalog.offerings.length);
+    expect(rebuild.data.distinct_courses).toBe(realCatalog.stats.courses_count);
     const rebuildBudgetMs = process.env.CI ? 150 : 60;
     expect(median(rebuildSamples)).toBeLessThan(rebuildBudgetMs);
 
@@ -132,8 +133,8 @@ describe("Real Public Catalog Search, Filter Options & Latency", () => {
     expect(filterOpts.data.admin_class.length).toBeGreaterThan(100);
 
     const statsRes = await api.getStats();
-    expect(statsRes.data.tables.offerings).toBe(6562);
-    expect(statsRes.data.tables.courses).toBe(1805);
+    expect(statsRes.data.tables.offerings).toBe(realCatalog.offerings.length);
+    expect(statsRes.data.tables.courses).toBe(realCatalog.stats.courses_count);
     expect(statsRes.data.current_term_offerings).toBeGreaterThan(1500);
 
     // Warm up JIT once, then measure median search latency across 15 queries
@@ -780,7 +781,7 @@ describe("Personal Snapshot Roundtrip & Catalog Update Lifecycle", () => {
     // Storage summary check
     const summary = await api.getStorageSummary();
     expect(summary.backend).toBe("indexeddb");
-    expect(summary.counts.public_offerings).toBe(6562);
+    expect(summary.counts.public_offerings).toBe(realCatalog.offerings.length);
     expect(summary.counts.completed_courses).toBe(1);
 
     // Catalog update check + subscriber notification
@@ -881,7 +882,7 @@ describe("Real SheetJS .xlsx / .xls / .csv Import, Timetable Import & Transactio
     expect(imp1.ok).toBe(true);
     expect(imp1.data.term).toBe(newTerm);
     expect(imp1.data.report).toContain("选课辅助器数据库导入报告");
-    expect(imp1.data.counts?.offerings).toBe(6562 + 3);
+    expect(imp1.data.counts?.offerings).toBe(realCatalog.offerings.length + 3);
 
     // Report API returns persisted report
     const repRes = await api.getImportReport();
@@ -919,10 +920,10 @@ describe("Real SheetJS .xlsx / .xls / .csv Import, Timetable Import & Transactio
     expect(delRes.ok).toBe(true);
     expect(delRes.data.overwritten_records).toBe(3);
 
-    // Reset overlay restores clean 6,562 public offerings
+    // Reset overlay restores clean public offerings
     const resetRes = await api.resetPublicOverlay();
     expect(resetRes.ok).toBe(true);
-    expect((await api.getStats()).data.tables.offerings).toBe(6562);
+    expect((await api.getStats()).data.tables.offerings).toBe(realCatalog.offerings.length);
 
     store.getStorage().close();
   });
@@ -1050,10 +1051,347 @@ describe("Real SheetJS .xlsx / .xls / .csv Import, Timetable Import & Transactio
       true,
     );
 
-    // Reset overlay restores full 6,562 public offerings while preserving personal completed_courses
+    // Reset overlay restores full public offerings while preserving personal completed_courses
     await api.resetPublicOverlay();
-    expect((await api.getStats()).data.tables.offerings).toBe(6562);
+    expect((await api.getStats()).data.tables.offerings).toBe(realCatalog.offerings.length);
     expect((await api.getCompleted()).rows).toHaveLength(1);
+
+    store.getStorage().close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. v2.3 Per-Offering Categories, Dual-Affiliation, Graduation & Multi-Column Excel Import
+// ---------------------------------------------------------------------------
+
+describe("v2.3 Per-Offering Categories, Dual-Affiliation, Graduation & Multi-Column Import", () => {
+  it("finds >= 35 direct 262 学科开放选修课 classes including E3. Strategic Management", async () => {
+    const { api, store } = createTestEnv();
+
+    const resp = await api.searchCourses({
+      offering_term: [TERM_2],
+      category_norm: ["学科开放选修课"],
+      page: 1,
+      page_size: 100,
+    });
+    expect(resp.ok).toBe(true);
+    expect(resp.total).toBeGreaterThanOrEqual(35);
+    const directRows = resp.rows.filter((r) => r.category_norm === "学科开放选修课");
+    expect(directRows.length).toBeGreaterThanOrEqual(35);
+    expect(resp.rows.some((r) => r.course_name.includes("Strategic Management"))).toBe(true);
+    for (const row of resp.rows) {
+      expect(row.offering_term).toBe(TERM_2);
+      expect(row.all_categories).toContain("学科开放选修课");
+      expect(typeof row.curriculum_category_norm).toBe("string");
+    }
+
+    // Filter options must expose clean single bucket names (no pipe-joined values)
+    const opts = (await api.getFilterOptions()).data.category_norm;
+    expect(opts).toContain("学科开放选修课");
+    expect(opts).toContain("专业方向选修课");
+    expect(opts.every((c) => !c.includes("|"))).toBe(true);
+
+    store.getStorage().close();
+  });
+
+  it("preserves distinct per-offering categories on 261 1004004283 (财务报表分析) with zero cross-contamination", async () => {
+    const { api, store } = createTestEnv();
+
+    const allResp = await api.searchCourses({
+      offering_term: [TERM_1],
+      course_code: "1004004283",
+      page_size: 50,
+    });
+    expect(allResp.rows.length).toBeGreaterThanOrEqual(5);
+
+    const openRows = allResp.rows.filter((r) => r.category_norm === "学科开放选修课");
+    const proRows = allResp.rows.filter((r) => r.category_norm === "专业方向选修课");
+    expect(openRows.length).toBeGreaterThanOrEqual(2);
+    expect(proRows.length).toBeGreaterThanOrEqual(3);
+    expect(allResp.rows.every((r) => r.curriculum_category_norm === "")).toBe(true);
+
+    const openOnly = await api.searchCourses({
+      offering_term: [TERM_1],
+      course_code: "1004004283",
+      category_norm: ["学科开放选修课"],
+      page_size: 50,
+    });
+    expect(openOnly.rows.map((r) => r.offering_id).sort()).toEqual(
+      openRows.map((r) => r.offering_id).sort(),
+    );
+
+    const proOnly = await api.searchCourses({
+      offering_term: [TERM_1],
+      course_code: "1004004283",
+      category_norm: ["专业方向选修课"],
+      page_size: 50,
+    });
+    expect(proOnly.rows.map((r) => r.offering_id).sort()).toEqual(
+      proRows.map((r) => r.offering_id).sort(),
+    );
+
+    store.getStorage().close();
+  });
+
+  it("supports dual-affiliation search, strict is_in_curriculum partition, and graduation allocation on 1004004022 & 1004004082", async () => {
+    const { api, store } = createTestEnv();
+
+    // Seed personal curriculum & graduation buckets mirroring real 2024 plan for 1004004022 & 1004004082
+    const curFile = await makeWorkbookFile(
+      "cur_v23.xlsx",
+      ["学年学期", "课程代码", "课程名称", "学分", "课程类别", "课程地位", "考核方式"],
+      [
+        [TERM_1, "1004004022", "财经法规与商业伦理", 2, "2024专业教育课/学科开放课", "选修课", "考查"],
+        [TERM_1, "1004004082", "全球商业案例分析（双语）", 2, "2024专业教育课/专业方向课", "选修课", "考查"],
+      ],
+    );
+    const gradFile = await makeWorkbookFile(
+      "grad_v23.xlsx",
+      ["模块", "要求学分"],
+      [
+        ["2024学科开放选修课", 6],
+        ["2024专业方向选修课", 18],
+      ],
+    );
+    await api.importPersonal({
+      curriculum_plan: curFile as unknown as File,
+      graduation_requirements: gradFile as unknown as File,
+    });
+
+    // 1) 1004004022: curriculum=学科开放选修课; has BOTH 专业方向选修课 & 学科开放选修课 offerings in 261
+    const ethicsAll = (
+      await api.searchCourses({ offering_term: [TERM_1], course_code: "1004004022", page_size: 50 })
+    ).rows;
+    const ethicsProOfferings = ethicsAll.filter((r) => r.category_norm === "专业方向选修课");
+    const ethicsOpenOfferings = ethicsAll.filter((r) => r.category_norm === "学科开放选修课");
+    expect(ethicsProOfferings.length).toBeGreaterThanOrEqual(1);
+    expect(ethicsOpenOfferings.length).toBeGreaterThanOrEqual(1);
+
+    for (const r of ethicsProOfferings) {
+      expect(r.curriculum_category_norm).toBe("学科开放选修课");
+      expect(new Set(r.all_categories)).toEqual(new Set(["专业方向选修课", "学科开放选修课"]));
+      expect(r.is_in_curriculum).toBe(1);
+    }
+
+    // Dual-affiliation filter: 学科开放选修课 returns ALL offerings of 1004004022
+    const ethicsFilterOpen = (
+      await api.searchCourses({
+        offering_term: [TERM_1],
+        course_code: "1004004022",
+        category_norm: ["学科开放选修课"],
+        page_size: 50,
+      })
+    ).rows;
+    expect(ethicsFilterOpen.length).toBe(ethicsAll.length);
+
+    // Filtering 专业方向选修课 returns ONLY the 专业方向选修课 offerings
+    const ethicsFilterPro = (
+      await api.searchCourses({
+        offering_term: [TERM_1],
+        course_code: "1004004022",
+        category_norm: ["专业方向选修课"],
+        page_size: 50,
+      })
+    ).rows;
+    expect(ethicsFilterPro.length).toBe(ethicsProOfferings.length);
+
+    // Detail endpoint includes v2.3 per-offering category fields
+    const ethicsDetail = await api.getCourseDetail("1004004022");
+    const detailDual = ethicsDetail.data.offerings.find(
+      (o) => o.offering_id === ethicsProOfferings[0].offering_id,
+    )!;
+    expect(detailDual.category_norm).toBe("专业方向选修课");
+    expect(detailDual.curriculum_category_norm).toBe("学科开放选修课");
+    expect(new Set(detailDual.all_categories)).toEqual(
+      new Set(["专业方向选修课", "学科开放选修课"]),
+    );
+
+    // 2) 1004004082: curriculum=专业方向选修课; has 学科开放选修课 offerings in 261
+    const caseAll = (
+      await api.searchCourses({ offering_term: [TERM_1], course_code: "1004004082", page_size: 50 })
+    ).rows;
+    const caseOpenOfferings = caseAll.filter((r) => r.category_norm === "学科开放选修课");
+    expect(caseOpenOfferings.length).toBeGreaterThanOrEqual(1);
+    for (const r of caseOpenOfferings) {
+      expect(r.curriculum_category_norm).toBe("专业方向选修课");
+      expect(new Set(r.all_categories)).toEqual(new Set(["学科开放选修课", "专业方向选修课"]));
+      expect(r.is_in_curriculum).toBe(1);
+    }
+    const caseFilterPro = (
+      await api.searchCourses({
+        offering_term: [TERM_1],
+        course_code: "1004004082",
+        category_norm: ["专业方向选修课"],
+        page_size: 50,
+      })
+    ).rows;
+    expect(caseFilterPro.length).toBe(caseAll.length);
+
+    // 3) Strict is_in_curriculum partition
+    const totalAll = (await api.searchCourses({ page: 1, page_size: 1 })).total;
+    const inCur = await api.searchCourses({ is_in_curriculum: true, page: 1, page_size: 50 });
+    const outCur = await api.searchCourses({ is_in_curriculum: false, page: 1, page_size: 50 });
+    expect(inCur.total).toBeGreaterThan(0);
+    expect(outCur.total).toBeGreaterThan(0);
+    expect(inCur.total + outCur.total).toBe(totalAll);
+    expect(inCur.rows.every((r) => r.is_in_curriculum === 1)).toBe(true);
+    expect(outCur.rows.every((r) => r.is_in_curriculum === 0)).toBe(true);
+
+    // 4) Graduation allocation: curriculum courses credit curriculum bucket; non-curriculum credit offering bucket!
+    const gradCur = (
+      await api.getGraduationProgress([ethicsProOfferings[0], caseOpenOfferings[0]])
+    ).data;
+    const openB = gradCur.requirements.find((r) => r.requirement_name === "2024学科开放选修课")!;
+    const proB = gradCur.requirements.find((r) => r.requirement_name === "2024专业方向选修课")!;
+    expect(openB.selected_credits).toBe(ethicsProOfferings[0].credits);
+    expect(proB.selected_credits).toBe(caseOpenOfferings[0].credits);
+
+    // Non-curriculum 1004004283 (财务报表分析): offering's own bucket for BOTH selected & committed!
+    const fsaRows = (
+      await api.searchCourses({ offering_term: [TERM_1], course_code: "1004004283", page_size: 20 })
+    ).rows;
+    const fsaOpen = fsaRows.find((r) => r.category_norm === "学科开放选修课")!;
+    const fsaPro = fsaRows.find((r) => r.category_norm === "专业方向选修课")!;
+
+    const gradFsaOpen = (await api.getGraduationProgress([fsaOpen])).data;
+    expect(
+      gradFsaOpen.requirements.find((r) => r.requirement_name === "2024学科开放选修课")!
+        .selected_credits,
+    ).toBe(fsaOpen.credits);
+    expect(
+      gradFsaOpen.requirements.find((r) => r.requirement_name === "2024专业方向选修课")!
+        .selected_credits,
+    ).toBe(0);
+
+    const gradFsaPro = (await api.getGraduationProgress([fsaPro])).data;
+    expect(
+      gradFsaPro.requirements.find((r) => r.requirement_name === "2024专业方向选修课")!
+        .selected_credits,
+    ).toBe(fsaPro.credits);
+
+    await api.upsertCommitted({ term: TERM_1, courses: [fsaOpen] });
+    const gradFsaComm = (await api.getGraduationProgress([])).data;
+    expect(
+      gradFsaComm.requirements.find((r) => r.requirement_name === "2024学科开放选修课")!
+        .committed_credits,
+    ).toBe(fsaOpen.credits);
+    expect(
+      gradFsaComm.requirements.find((r) => r.requirement_name === "2024专业方向选修课")!
+        .committed_credits,
+    ).toBe(0);
+
+    store.getStorage().close();
+  });
+
+  it("imports multi-column 课程类别一 + 课程类别二 .xlsx cleanly without suffix duplication", async () => {
+    const { api, store } = createTestEnv();
+
+    const newTerm = "2027-2028学年第二学期";
+    const multiCatXlsx = await makeWorkbookFile(
+      "272_preschedule.xlsx",
+      [
+        "课程代码",
+        "课程名称",
+        "学分",
+        "课程类别一",
+        "课程类别二",
+        "教师",
+        "上课时间",
+        "上课地点",
+        "开课院系",
+      ],
+      [
+        [
+          "9990001001",
+          "v23测试学科开放课A",
+          2.0,
+          "选修课",
+          "2024专业教育课/学科开放课",
+          "张老师",
+          "1-16 一[1-2节]",
+          "麦一教101",
+          "会计学院",
+        ],
+        [
+          "9990001001",
+          "v23测试学科开放课A",
+          2.0,
+          "选修课",
+          "2024专业教育课/专业方向课",
+          "李老师",
+          "1-16 三[3-4节]",
+          "麦一教102",
+          "会计学院",
+        ],
+        [
+          "9990001002",
+          "v23测试不重复后缀课B",
+          2.0,
+          "选修课",
+          "2024专业教育课/学科开放课/选修课",
+          "王老师",
+          "1-16 二[5-6节]",
+          "麦二教201",
+          "会计学院",
+        ],
+        [
+          "9990001003",
+          "v23测试专业必修课C",
+          3.0,
+          "必修课",
+          "2024专业教育课/专业必修课",
+          "赵老师",
+          "1-16 四[1-2节]",
+          "麦二教202",
+          "会计学院",
+        ],
+      ],
+    );
+
+    const impRes = await api.importPublicTerm({
+      term: newTerm,
+      overwrite: false,
+      pre_schedule: multiCatXlsx as unknown as File,
+    });
+    expect(impRes.ok).toBe(true);
+
+    const sA = (
+      await api.searchCourses({
+        offering_term: [newTerm],
+        course_code: "9990001001",
+        page_size: 20,
+      })
+    ).rows;
+    const byTeacher = Object.fromEntries(sA.map((r) => [r.teacher, r]));
+    expect(byTeacher["张老师"].category_raw).toBe("2024专业教育课/学科开放课/选修课");
+    expect(byTeacher["张老师"].category_norm).toBe("学科开放选修课");
+    expect(byTeacher["张老师"].all_categories).toEqual(["学科开放选修课"]);
+    expect(byTeacher["李老师"].category_raw).toBe("2024专业教育课/专业方向课/选修课");
+    expect(byTeacher["李老师"].category_norm).toBe("专业方向选修课");
+    expect(byTeacher["李老师"].all_categories).toEqual(["专业方向选修课"]);
+
+    const sB = (
+      await api.searchCourses({
+        offering_term: [newTerm],
+        course_code: "9990001002",
+        page_size: 20,
+      })
+    ).rows;
+    expect(sB).toHaveLength(1);
+    expect(sB[0].category_raw).toBe("2024专业教育课/学科开放课/选修课");
+    expect(sB[0].category_raw).not.toContain("/选修课/选修课");
+    expect(sB[0].category_norm).toBe("学科开放选修课");
+
+    const sC = (
+      await api.searchCourses({
+        offering_term: [newTerm],
+        course_code: "9990001003",
+        page_size: 20,
+      })
+    ).rows;
+    expect(sC).toHaveLength(1);
+    expect(sC[0].category_raw).toBe("2024专业教育课/专业必修课/必修课");
+    expect(sC[0].category_norm).toBe("必修");
 
     store.getStorage().close();
   });

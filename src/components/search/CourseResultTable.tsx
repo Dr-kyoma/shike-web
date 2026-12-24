@@ -28,12 +28,12 @@ interface ColumnDef {
 }
 
 const COLUMNS: ColumnDef[] = [
-  { id: "name", label: "课程", sortKey: "course_name", widthClass: "min-w-[180px]" },
+  { id: "name", label: "课程", sortKey: "course_name", widthClass: "min-w-[164px]" },
   { id: "credits", label: "学分", sortKey: "credits", widthClass: "w-[64px]" },
-  { id: "category", label: "毕业板块", sortKey: "category_norm", widthClass: "w-[104px]" },
-  { id: "teacher", label: "教师", sortKey: "teacher", widthClass: "w-[68px]" },
-  { id: "time", label: "时间 / 地点", sortKey: "time", widthClass: "w-[140px]" },
-  { id: "conflict", label: "冲突", widthClass: "w-[96px]" },
+  { id: "category", label: "毕业板块", sortKey: "category_norm", widthClass: "w-[144px]" },
+  { id: "teacher", label: "教师", sortKey: "teacher", widthClass: "w-[66px]" },
+  { id: "time", label: "时间 / 地点", sortKey: "time", widthClass: "w-[126px]" },
+  { id: "conflict", label: "冲突", widthClass: "w-[90px]" },
   { id: "actions", label: "操作", widthClass: "w-[84px]", align: "right", stickyRight: true },
 ];
 
@@ -57,7 +57,7 @@ export function CourseResultTable({
       aria-labelledby={captionId}
       className="relative overflow-x-auto rounded-xl border border-line bg-surface shadow-[var(--shadow-xs)] custom-scroll focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <table className="w-full min-w-[736px] table-fixed border-separate border-spacing-0 text-left text-[13px]">
+      <table className="w-full min-w-[738px] table-fixed border-separate border-spacing-0 text-left text-[13px]">
         <caption id={captionId} className="visually-hidden">
           课程检索结果列表，点击列标题可排序，点击行可查看课程详情
         </caption>
@@ -121,6 +121,15 @@ export function CourseResultTable({
           {rows.map((row) => {
             const selected = selectedKeys.has(row.key);
             const category = courseCategory(row);
+            const curriculumCategory = (row.curriculum_category_norm || "").trim();
+            const hasDualCategory = Boolean(
+              curriculumCategory &&
+                row.category_norm &&
+                curriculumCategory !== row.category_norm,
+            );
+            const dualTooltip = hasDualCategory
+              ? `本班次按「${row.category_norm}」开课，在你的培养方案中归属「${curriculumCategory}」，筛选任一板块均可命中`
+              : "";
             const isConflict = Boolean(row.conflict?.has_conflict);
 
             const stickyCellBg = selected
@@ -225,15 +234,34 @@ export function CourseResultTable({
                 </td>
 
                 {/* Graduation Category */}
-                <td className="px-2.5 py-2.5 align-middle">
-                  <Badge
-                    variant="neutral"
-                    size="xs"
-                    className="max-w-full truncate"
-                    title={category}
-                  >
-                    {category}
-                  </Badge>
+                <td className="px-2 py-2.5 align-middle">
+                  <div className="flex flex-col items-start gap-1 min-w-0 max-w-full">
+                    <Badge
+                      variant="neutral"
+                      size="xs"
+                      className="max-w-full"
+                      title={category}
+                    >
+                      {category}
+                    </Badge>
+                    {hasDualCategory && (
+                      <Tooltip
+                        content={dualTooltip}
+                        side="right"
+                        wrapperClassName="block max-w-full"
+                        className="w-60 whitespace-normal text-left leading-relaxed"
+                      >
+                        <Badge
+                          variant="accent"
+                          size="xs"
+                          className="max-w-full px-1.5 py-0 text-[10px] cursor-help"
+                          title={dualTooltip}
+                        >
+                          方案: {curriculumCategory}
+                        </Badge>
+                      </Tooltip>
+                    )}
+                  </div>
                 </td>
 
                 {/* Teacher */}
@@ -263,7 +291,7 @@ export function CourseResultTable({
                 </td>
 
                 {/* Conflict Badge */}
-                <td className="px-2 py-2.5 align-middle">
+                <td className="px-1.5 py-2.5 align-middle">
                   <ConflictBadge
                     conflict={row.conflict}
                     hasSelectionContext={hasSelectionContext}

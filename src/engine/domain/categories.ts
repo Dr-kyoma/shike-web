@@ -1,5 +1,20 @@
+import {
+  COARSE_CATEGORY_TOKENS,
+  GENERIC_OFFERING_CATEGORIES,
+  combineCategoryParts,
+  extractCombinedCategory,
+  findCategoryColumns,
+} from "./categoryColumns";
 import type { CourseMetaEntry, CourseMetaMap } from "./courseMeta";
 import { cleanText, intOrNone, toNum } from "./normalize";
+
+export {
+  COARSE_CATEGORY_TOKENS,
+  GENERIC_OFFERING_CATEGORIES,
+  combineCategoryParts,
+  extractCombinedCategory,
+  findCategoryColumns,
+};
 
 const NAME_PREFIX_RE = /^\s*\[[^\]]+\]\s*/;
 const PARENS_RE = /（[^）]*）|\([^)]*\)/g;
@@ -56,9 +71,7 @@ export function candidateNameKeys(name: unknown): string[] {
   if (!aliases) return [key];
   const values = [key];
   for (const alias of aliases) {
-    if (alias && !values.includes(alias)) {
-      values.push(alias);
-    }
+    if (alias && !values.includes(alias)) values.push(alias);
   }
   return values;
 }
@@ -121,15 +134,18 @@ export interface CourseLookupLike {
   time_raw?: unknown;
 }
 
+export interface ResolveGraduationCategoryOptions {
+  offeringCategoryRaw?: string;
+  offeringCategoryNorm?: string;
+}
+
 export function metaForCourse(
   meta: CourseMetaMap,
   row: CourseLookupLike,
 ): CourseMetaEntry | null {
   const code = cleanText(row.course_code);
   const codeItem = code ? meta.get(code) ?? null : null;
-  if (codeItem && codeItem.has_curriculum) {
-    return codeItem;
-  }
+  if (codeItem && codeItem.has_curriculum) return codeItem;
   let fallback = codeItem;
   for (const nKey of candidateNameKeys(row.course_name)) {
     const item = meta.get(`name:${nKey}`);
@@ -152,27 +168,58 @@ export function resolveCategory(
     return [cleanText(item.curriculum_norm) || mapCategory(raw, rules) || raw, raw];
   }
   if (item) {
-    if (item.course_norm) {
-      return [cleanText(item.course_norm), cleanText(item.course_raw)];
-    }
-    if (item.completed_norm) {
-      return [cleanText(item.completed_norm), cleanText(item.completed_raw)];
-    }
-    if (item.offering_norm) {
-      return [cleanText(item.offering_norm), cleanText(item.offering_raw)];
-    }
+    if (item.course_norm) return [cleanText(item.course_norm), cleanText(item.course_raw)];
+    if (item.completed_norm) return [cleanText(item.completed_norm), cleanText(item.completed_raw)];
+    if (item.gen_ed_norm) return [cleanText(item.gen_ed_norm), cleanText(item.gen_ed_raw)];
+    if (item.offering_norm) return [cleanText(item.offering_norm), cleanText(item.offering_raw)];
     const raw = cleanText(item.course_raw || item.completed_raw || item.offering_raw);
-    if (raw) {
-      return [mapCategory(raw, rules) || raw, raw];
-    }
+    if (raw) return [mapCategory(raw, rules) || raw, raw];
   }
 
   const norm = cleanText(row.category_norm);
   const raw = cleanText(row.category_raw) || cleanText(row.category);
-  if (norm) {
-    return [norm, raw];
-  }
+  if (norm) return [norm, raw];
   return [mapCategory(raw, rules), raw];
+}
+
+/**
+ * Strict curriculum_plan priority; outside curriculum, prefer the offering/row's own category.
+ */
+export function resolveGraduationCategory(
+  row: CourseLookupLike,
+  meta: CourseMetaMap,
+  rules: readonly CategoryMappingRule[],
+  options: ResolveGraduationCategoryOptions = {},
+): [string, string] {
+  const item = metaForCourse(meta, row);
+  if (item && item.has_curriculum) {
+    const raw = cleanText(item.curriculum_raw);
+    return [cleanText(item.curriculum_norm) || mapCategory(raw, rules) || raw, raw];
+  }
+
+  const ownRaw =
+    cleanText(row.category_raw) ||
+    cleanText(row.category) ||
+    cleanText(options.offeringCategoryRaw);
+  const ownNorm = cleanText(row.category_norm) || cleanText(options.offeringCategoryNorm);
+  const mappedRaw = mapCategory(ownRaw, rules);
+  if (mappedRaw) return [mappedRaw, ownRaw];
+  if (ownNorm && !GENERIC_OFFERING_CATEGORIES.has(ownNorm)) {
+    const mappedNorm = mapCategory(ownNorm, rules);
+    return [mappedNorm || ownNorm, ownRaw || ownNorm];
+  }
+  if (ownRaw && ownRaw.includes("必修")) return ["必修", ownRaw];
+
+  if (item) {
+    if (item.completed_norm) return [cleanText(item.completed_norm), cleanText(item.completed_raw)];
+    if (item.gen_ed_norm) return [cleanText(item.gen_ed_norm), cleanText(item.gen_ed_raw)];
+    if (item.course_norm) return [cleanText(item.course_norm), cleanText(item.course_raw)];
+    if (item.offering_norm) return [cleanText(item.offering_norm), cleanText(item.offering_raw)];
+    const raw = cleanText(item.course_raw || item.completed_raw || item.offering_raw);
+    if (raw) return [mapCategory(raw, rules) || raw, raw];
+  }
+
+  return [mapCategory(ownRaw, rules) || ownRaw, ownRaw];
 }
 
 export function isRequiredInCurriculum(
@@ -180,10 +227,7 @@ export function isRequiredInCurriculum(
   meta: CourseMetaMap,
 ): boolean {
   const item = metaForCourse(meta, row);
-  if (item !== null) {
-    return Boolean(item.is_required);
-  }
-  return toNum(row.is_required) === 1;
+  return item !== null ? Boolean(item.is_required) : toNum(row.is_required) === 1;
 }
 
 export function courseIdentity(row: CourseLookupLike): string {
@@ -206,17 +250,11 @@ export function resolvedCourseIdentity(
 
 export function selectionKey(row: CourseLookupLike): string {
   const manualId = cleanText(row.manual_id);
-  if (manualId) {
-    return `manual:${manualId}`;
-  }
+  if (manualId) return `manual:${manualId}`;
   const offeringId = intOrNone(row.offering_id);
-  if (offeringId !== null) {
-    return `offering:${offeringId}`;
-  }
+  if (offeringId !== null) return `offering:${offeringId}`;
   const code = cleanText(row.course_code);
-  if (code) {
-    return `course:${code}`;
-  }
+  if (code) return `course:${code}`;
   return `name:${cleanText(row.course_name)}|${cleanText(row.teacher)}|${cleanText(row.time_raw)}`;
 }
 

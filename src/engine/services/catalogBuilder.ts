@@ -10,6 +10,7 @@ import {
   type CategoryMappingRule,
   type CourseMetaEntry,
   type CourseMetaMap,
+  GENERIC_OFFERING_CATEGORIES,
   MAX_BITMASK_PERIODS,
   type ResolvedCompletedEntry,
   type SlotMask,
@@ -75,6 +76,17 @@ function addUniq(bucket: string[], value: string): void {
   if (value && !bucket.includes(value)) {
     bucket.push(value);
   }
+}
+
+function dedupeTokens(values: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < values.length; i += 1) {
+    const val = values[i];
+    if (val && !out.includes(val)) {
+      out.push(val);
+    }
+  }
+  return out;
 }
 
 function getPrecomputedOffering(off: PublicCatalogOffering): PrecomputedOffering {
@@ -189,6 +201,8 @@ function emptyCourseMeta(): CourseMetaEntry {
     completed_norm: "",
     completed_raw: "",
     completed_terms: "",
+    gen_ed_norm: "",
+    gen_ed_raw: "",
     offering_norm: "",
     offering_raw: "",
     course_name: "",
@@ -197,20 +211,117 @@ function emptyCourseMeta(): CourseMetaEntry {
   };
 }
 
-function resolveCategoryFromItem(
-  item: CourseMetaEntry,
-  fastMapCat: (raw: string) => string,
-): [string, string] {
-  if (item.has_curriculum) {
-    const raw = item.curriculum_raw;
-    return [item.curriculum_norm || fastMapCat(raw) || raw, raw];
+function resolveRowCategories(params: {
+  oid: number | null;
+  oCatRaw: string;
+  csCatNorm: string;
+  fallbackRaw: string;
+  isReq: 0 | 1;
+  item: CourseMetaEntry | null;
+  fastMapCat: (raw: string) => string;
+}): [string, string, string, string[], string] {
+  const { oid, oCatRaw, csCatNorm, fallbackRaw, isReq, item, fastMapCat } = params;
+  let curNorm = "";
+  let curRawM = "";
+  if (item !== null && item.has_curriculum) {
+    curRawM = item.curriculum_raw;
+    curNorm = item.curriculum_norm || fastMapCat(curRawM);
+    if (item.is_required && !curNorm) {
+      curNorm = "必修";
+    }
   }
-  if (item.course_norm) return [item.course_norm, item.course_raw];
-  if (item.completed_norm) return [item.completed_norm, item.completed_raw];
-  if (item.offering_norm) return [item.offering_norm, item.offering_raw];
-  const raw = item.course_raw || item.completed_raw || item.offering_raw;
-  if (raw) return [fastMapCat(raw) || raw, raw];
-  return ["", ""];
+
+  if (oid !== null) {
+    const offNorm = fastMapCat(oCatRaw);
+    let catNorm = "";
+    let catRaw = "";
+    if (offNorm) {
+      catNorm = offNorm;
+      catRaw = oCatRaw;
+    } else if (oCatRaw && oCatRaw.includes("必修")) {
+      catNorm = "必修";
+      catRaw = oCatRaw;
+    } else if (GENERIC_OFFERING_CATEGORIES.has(oCatRaw)) {
+      const genNorm = item !== null ? item.gen_ed_norm : "";
+      const compNorm = item !== null ? item.completed_norm : "";
+      catNorm = curNorm || genNorm || compNorm || oCatRaw;
+      if (oCatRaw) {
+        catRaw = oCatRaw;
+      } else {
+        const genRaw = item !== null ? item.gen_ed_raw : "";
+        const compRaw = item !== null ? item.completed_raw : "";
+        catRaw = curRawM || genRaw || compRaw || fallbackRaw;
+        if (!catNorm && catRaw) {
+          catNorm = fastMapCat(catRaw) || (catRaw.includes("必修") ? "必修" : catRaw);
+        }
+      }
+    } else {
+      catNorm = curNorm || oCatRaw;
+      catRaw = oCatRaw;
+    }
+    if (isReq && !catNorm) catNorm = "必修";
+    return [catNorm, catRaw, curNorm, dedupeTokens([catNorm, curNorm]), offNorm];
+  }
+
+  let catRaw = "";
+  let catNorm = "";
+  if (item !== null && item.has_curriculum) {
+    catRaw = curRawM || fallbackRaw;
+    catNorm = curNorm || fastMapCat(catRaw) || (catRaw.includes("必修") ? "必修" : catRaw);
+  } else if (item !== null) {
+    catRaw =
+      fallbackRaw ||
+      item.completed_raw ||
+      item.gen_ed_raw ||
+      item.course_raw ||
+      item.offering_raw;
+    catNorm =
+      item.completed_norm ||
+      item.gen_ed_norm ||
+      item.course_norm ||
+      item.offering_norm ||
+      fastMapCat(catRaw) ||
+      (catRaw.includes("必修") ? "必修" : catRaw);
+  } else {
+    catRaw = fallbackRaw;
+    catNorm = csCatNorm || fastMapCat(catRaw) || (catRaw.includes("必修") ? "必修" : catRaw);
+  }
+
+  if (isReq && !catNorm) catNorm = "必修";
+  return [catNorm, catRaw, curNorm, dedupeTokens([catNorm, curNorm]), ""];
+}
+
+function buildSearchText(parts: {
+  codeL: string;
+  nameL: string;
+  catNormL: string;
+  curCatNormL: string;
+  catRawL: string;
+  examL: string;
+  teacherL: string;
+  classNameL: string;
+  adminClassL: string;
+  timeRawL: string;
+  sourceL: string;
+  locationL: string;
+  curTermL: string;
+  offTermL: string;
+}): string {
+  let s = parts.codeL;
+  if (parts.nameL) s = s ? `${s} ${parts.nameL}` : parts.nameL;
+  if (parts.catNormL) s = s ? `${s} ${parts.catNormL}` : parts.catNormL;
+  if (parts.curCatNormL) s = s ? `${s} ${parts.curCatNormL}` : parts.curCatNormL;
+  if (parts.catRawL) s = s ? `${s} ${parts.catRawL}` : parts.catRawL;
+  if (parts.examL) s = s ? `${s} ${parts.examL}` : parts.examL;
+  if (parts.teacherL) s = s ? `${s} ${parts.teacherL}` : parts.teacherL;
+  if (parts.classNameL) s = s ? `${s} ${parts.classNameL}` : parts.classNameL;
+  if (parts.adminClassL) s = s ? `${s} ${parts.adminClassL}` : parts.adminClassL;
+  if (parts.timeRawL) s = s ? `${s} ${parts.timeRawL}` : parts.timeRawL;
+  if (parts.sourceL) s = s ? `${s} ${parts.sourceL}` : parts.sourceL;
+  if (parts.locationL) s = s ? `${s} ${parts.locationL}` : parts.locationL;
+  if (parts.curTermL) s = s ? `${s} ${parts.curTermL}` : parts.curTermL;
+  if (parts.offTermL) s = s ? `${s} ${parts.offTermL}` : parts.offTermL;
+  return s;
 }
 
 export function getEffectiveOfferings(
@@ -391,8 +502,9 @@ interface ExpandedRow {
   teacher: string;
   ck: string;
   cred: number | null;
-  cat_norm: string;
-  cat_raw: string;
+  cs_cat_norm: string;
+  o_cat_raw: string;
+  fallback_raw: string;
   exam_type: string;
   cur_term: string;
   off_term: string;
@@ -655,7 +767,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     rank += 1;
   }
 
-  // 4. Offerings (single pass: precompute slots/lowercases + group by ck + alias meta linking)
+  // 4. Offerings (single pass: precompute slots/lowercases + group by ck + alias meta linking + gen_ed)
   const offeringsByCk = new Map<string, Array<[UserOfferingStoreRow, PrecomputedOffering]>>();
   const curOffCount = new Map<string, number>();
   const curOffOnline = new Map<string, 0 | 1>();
@@ -669,6 +781,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     const name = off.course_name || "";
     const cred = off.credits;
     const catRaw = off.category_raw || "";
+    const src = off.source || "";
     const isOnline: 0 | 1 = off.is_online ? 1 : 0;
 
     const ck = regBase(code, name);
@@ -750,6 +863,10 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
       if (!item.course_name) item.course_name = name;
       if (!item.credits && cred) item.credits = cred;
       const mapped = fastMapCat(catRaw);
+      if (src === "general_education") {
+        if (mapped && !item.gen_ed_norm) item.gen_ed_norm = mapped;
+        if (catRaw && !item.gen_ed_raw) item.gen_ed_raw = catRaw;
+      }
       if (mapped && !item.offering_norm) item.offering_norm = mapped;
       if (catRaw && !item.offering_raw) item.offering_raw = catRaw;
     }
@@ -781,6 +898,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     const curTerms = curS ? curS.terms.join(",") : "";
     const curCatRaw = curS ? curS.cats.join(",") : "";
     const curExam = curS ? curS.exams.join(",") : "";
+    const fallbackRaw = curCatRaw || compCatRaw || csCatRaw;
 
     const isOffered: 0 | 1 = (curOffCount.get(ck) ?? 0) > 0 ? 1 : 0;
     const anyOnline: 0 | 1 = curOffOnline.get(ck) ?? 0;
@@ -789,7 +907,6 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     if (!offs || offs.length === 0) {
       const cName = csName || bName;
       const cred = csCred !== null ? csCred : curCred !== null ? curCred : compCred;
-      const catRaw = curCatRaw || compCatRaw || csCatRaw;
       const term = curTerms || compTerms;
       expanded.push({
         code: bCode,
@@ -798,8 +915,9 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
         teacher: "",
         ck,
         cred,
-        cat_norm: csCatNorm,
-        cat_raw: catRaw,
+        cs_cat_norm: csCatNorm,
+        o_cat_raw: "",
+        fallback_raw: fallbackRaw,
         exam_type: curExam,
         cur_term: curTerms,
         off_term: "",
@@ -838,7 +956,6 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
             : curCred !== null
               ? curCred
               : compCred;
-      const catRaw = off.category_raw || curCatRaw || compCatRaw || csCatRaw;
       const oTerm = off.term || "";
       const term = oTerm || curTerms || compTerms;
       const adminClass = off.admin_class || off.class_name || "";
@@ -850,8 +967,9 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
         teacher: off.teacher || "",
         ck,
         cred,
-        cat_norm: csCatNorm,
-        cat_raw: catRaw,
+        cs_cat_norm: csCatNorm,
+        o_cat_raw: off.category_raw || "",
+        fallback_raw: fallbackRaw,
         exam_type: curExam,
         cur_term: curTerms,
         off_term: oTerm,
@@ -886,7 +1004,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     return 0;
   });
 
-  // 6. Override, run-local deduplicate (0 giant Set allocations!), and assemble CatalogRow[]
+  // 6. Per-offering category resolution, run-local dedup + general_education merging, assemble CatalogRow[]
   const rows: CatalogRow[] = [];
   const byOid = new Map<number, CatalogRow>();
   const bySel = new Map<string, CatalogRow>();
@@ -894,7 +1012,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
   const distinctCourses = new Set<string>();
   let offeringsIndexed = 0;
 
-  const metaCache = new Map<string, [CourseMetaEntry, string, string]>();
+  const itemCache = new Map<string, CourseMetaEntry | null>();
   const lowerCache = new Map<string, string>();
   const fastLower = (s: string): string => {
     if (!s) return "";
@@ -911,10 +1029,22 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
   let runTerm = "";
   let runTeacher = "";
 
+  const replaceRowAt = (rIdx: number, updated: CatalogRow): void => {
+    const prev = rows[rIdx];
+    rows[rIdx] = updated;
+    if (updated.offering_id !== null) byOid.set(updated.offering_id, updated);
+    bySel.set(updated.key, updated);
+    if (updated.course_code) {
+      const list = byCode.get(updated.course_code);
+      if (list) {
+        const idxInList = list.indexOf(prev);
+        if (idxInList >= 0) list[idxInList] = updated;
+      }
+    }
+  };
+
   for (let i = 0; i < expanded.length; i += 1) {
     const row = expanded[i];
-    let catNorm = row.cat_norm;
-    let catRaw = row.cat_raw;
     let isComp: 0 | 1 = row.is_comp;
     let rowFailed: 0 | 1 = row.row_failed;
     let isCur: 0 | 1 = row.is_cur;
@@ -922,32 +1052,10 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     let compTerm = row.comp_term;
 
     const mcKey = `${row.code}\u0000${row.name}`;
-    const mcHit = metaCache.get(mcKey);
-    let item: CourseMetaEntry | null = null;
-    let resNorm = "";
-    let resRaw = "";
-
-    if (mcHit === undefined) {
+    let item = itemCache.get(mcKey);
+    if (item === undefined) {
       item = metaForCourse(meta, { course_code: row.code, course_name: row.name });
-      if (item !== null) {
-        [resNorm, resRaw] = resolveCategoryFromItem(item, fastMapCat);
-        metaCache.set(mcKey, [item, resNorm, resRaw]);
-      } else {
-        resNorm = catNorm || fastMapCat(catRaw);
-        resRaw = catRaw;
-      }
-    } else {
-      [item, resNorm, resRaw] = mcHit;
-    }
-
-    if (resNorm) {
-      catNorm = resNorm;
-    } else if (resRaw) {
-      const mapped = fastMapCat(resRaw);
-      if (mapped) catNorm = mapped;
-    }
-    if (resRaw) {
-      catRaw = resRaw;
+      itemCache.set(mcKey, item);
     }
 
     if (item !== null) {
@@ -958,13 +1066,21 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
       }
       if (item.has_failed) rowFailed = 1;
       if (item.has_curriculum) isCur = 1;
-      if (item.is_required) {
-        isReq = 1;
-        if (!catNorm) catNorm = "必修";
-      }
+      if (item.is_required) isReq = 1;
     }
 
     const hasFailed: 0 | 1 = isComp === 0 && rowFailed === 1 ? 1 : 0;
+    const [catNorm, catRaw, curNorm, allCats, offNorm] = resolveRowCategories({
+      oid: row.oid,
+      oCatRaw: row.o_cat_raw,
+      csCatNorm: row.cs_cat_norm,
+      fallbackRaw: row.fallback_raw,
+      isReq,
+      item,
+      fastMapCat,
+    });
+    const effectiveAllCats = allCats.length > 0 ? allCats : catNorm ? [catNorm] : [];
+    const catsAllStr = effectiveAllCats.join("|");
 
     const inSameRun =
       rows.length > runStart &&
@@ -974,35 +1090,115 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
       row.teacher === runTeacher;
 
     if (inSameRun) {
-      let dup = false;
-      for (let rIdx = runStart; rIdx < rows.length; rIdx += 1) {
-        const prev = rows[rIdx];
-        if (
-          prev.credits === row.cred &&
-          prev.category_norm === catNorm &&
-          prev.category_raw === catRaw &&
-          prev.exam_type === row.exam_type &&
-          prev.curriculum_term === row.cur_term &&
-          prev.offering_term === row.off_term &&
-          prev.completed_term === compTerm &&
-          prev.source === row.src &&
-          prev.is_completed === isComp &&
-          prev.has_failed === hasFailed &&
-          prev.is_in_curriculum === isCur &&
-          prev.is_required === isReq &&
-          prev.is_offered_this_term === row.is_off &&
-          prev.is_online === row.is_onl &&
-          prev.has_time_info === row.has_time &&
-          prev.class_name === row.class_name &&
-          prev.admin_class === row.admin_class &&
-          prev.time_raw === row.time_raw &&
-          prev.location === row.location
-        ) {
-          dup = true;
-          break;
+      if (row.src === "general_education" && row.oid !== null) {
+        let matchedIdx = -1;
+        for (let rIdx = runStart; rIdx < rows.length; rIdx += 1) {
+          const prev = rows[rIdx];
+          if (
+            prev.source === "general_education" &&
+            prev.offering_id !== null &&
+            prev.credits === row.cred &&
+            prev.exam_type === row.exam_type &&
+            prev.curriculum_term === row.cur_term &&
+            prev.offering_term === row.off_term &&
+            prev.completed_term === compTerm &&
+            prev.is_completed === isComp &&
+            prev.has_failed === hasFailed &&
+            prev.is_in_curriculum === isCur &&
+            prev.is_required === isReq &&
+            prev.is_offered_this_term === row.is_off &&
+            prev.is_online === row.is_onl &&
+            prev.has_time_info === row.has_time &&
+            prev.class_name === row.class_name &&
+            prev.admin_class === row.admin_class &&
+            prev.time_raw === row.time_raw &&
+            prev.location === row.location
+          ) {
+            matchedIdx = rIdx;
+            break;
+          }
         }
+        if (matchedIdx >= 0) {
+          const prev = rows[matchedIdx];
+          if (offNorm && !fastMapCat(prev.category_norm)) {
+            const mergedList = dedupeTokens([catNorm, curNorm]);
+            const mergedStr = mergedList.join("|");
+            const newCatNormL = fastLower(catNorm);
+            const newCatRawL = fastLower(catRaw);
+            const curCatNormL = fastLower(prev.curriculum_category_norm);
+            const updated: CatalogRow = {
+              ...prev,
+              category_norm: catNorm,
+              category_raw: catRaw,
+              category_norms_all: mergedStr,
+              all_categories: mergedList,
+              cat_norm_l: newCatNormL,
+              cat_raw_l: newCatRawL,
+              cat_norms_all_l: mergedList.map((t) => fastLower(t)),
+              search_text: buildSearchText({
+                codeL: prev.code_l,
+                nameL: prev.name_l,
+                catNormL: newCatNormL,
+                curCatNormL,
+                catRawL: newCatRawL,
+                examL: fastLower(prev.exam_type),
+                teacherL: prev.teacher_l,
+                classNameL: prev.class_name_l,
+                adminClassL: prev.admin_class_l,
+                timeRawL: fastLower(prev.time_raw),
+                sourceL: prev.source_l,
+                locationL: prev.location_l,
+                curTermL: prev.cur_term_l,
+                offTermL: prev.off_term_l,
+              }),
+            };
+            replaceRowAt(matchedIdx, updated);
+          } else if (offNorm) {
+            const mergedList = dedupeTokens([...prev.all_categories, ...effectiveAllCats]);
+            const mergedStr = mergedList.join("|");
+            if (mergedStr !== prev.category_norms_all) {
+              const updated: CatalogRow = {
+                ...prev,
+                category_norms_all: mergedStr,
+                all_categories: mergedList,
+                cat_norms_all_l: mergedList.map((t) => fastLower(t)),
+              };
+              replaceRowAt(matchedIdx, updated);
+            }
+          }
+          continue;
+        }
+      } else {
+        let dup = false;
+        for (let rIdx = runStart; rIdx < rows.length; rIdx += 1) {
+          const prev = rows[rIdx];
+          if (
+            prev.credits === row.cred &&
+            prev.category_norm === catNorm &&
+            prev.category_raw === catRaw &&
+            prev.exam_type === row.exam_type &&
+            prev.curriculum_term === row.cur_term &&
+            prev.offering_term === row.off_term &&
+            prev.completed_term === compTerm &&
+            prev.source === row.src &&
+            prev.is_completed === isComp &&
+            prev.has_failed === hasFailed &&
+            prev.is_in_curriculum === isCur &&
+            prev.is_required === isReq &&
+            prev.is_offered_this_term === row.is_off &&
+            prev.is_online === row.is_onl &&
+            prev.has_time_info === row.has_time &&
+            prev.class_name === row.class_name &&
+            prev.admin_class === row.admin_class &&
+            prev.time_raw === row.time_raw &&
+            prev.location === row.location
+          ) {
+            dup = true;
+            break;
+          }
+        }
+        if (dup) continue;
       }
-      if (dup) continue;
     } else {
       runStart = rows.length;
       runCode = row.code;
@@ -1030,6 +1226,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     const codeL = pre && row.offHasCode ? pre.codeL : fastLower(row.code);
     const nameL = pre && row.offHasName ? pre.nameL : fastLower(row.name);
     const catNormL = fastLower(catNorm);
+    const curCatNormL = fastLower(curNorm);
     const catRawL = fastLower(catRaw);
     const examL = fastLower(row.exam_type);
     const teacherL = pre ? pre.teacherL : fastLower(row.teacher);
@@ -1043,19 +1240,24 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     const termL = row.term === row.off_term ? offTermL : fastLower(row.term);
     const compTermL = fastLower(compTerm);
 
-    let searchText = codeL;
-    if (nameL) searchText = searchText ? `${searchText} ${nameL}` : nameL;
-    if (catNormL) searchText = searchText ? `${searchText} ${catNormL}` : catNormL;
-    if (catRawL) searchText = searchText ? `${searchText} ${catRawL}` : catRawL;
-    if (examL) searchText = searchText ? `${searchText} ${examL}` : examL;
-    if (teacherL) searchText = searchText ? `${searchText} ${teacherL}` : teacherL;
-    if (classNameL) searchText = searchText ? `${searchText} ${classNameL}` : classNameL;
-    if (adminClassL) searchText = searchText ? `${searchText} ${adminClassL}` : adminClassL;
-    if (timeRawL) searchText = searchText ? `${searchText} ${timeRawL}` : timeRawL;
-    if (sourceL) searchText = searchText ? `${searchText} ${sourceL}` : sourceL;
-    if (locationL) searchText = searchText ? `${searchText} ${locationL}` : locationL;
-    if (curTermL) searchText = searchText ? `${searchText} ${curTermL}` : curTermL;
-    if (offTermL) searchText = searchText ? `${searchText} ${offTermL}` : offTermL;
+    const searchText = buildSearchText({
+      codeL,
+      nameL,
+      catNormL,
+      curCatNormL,
+      catRawL,
+      examL,
+      teacherL,
+      classNameL,
+      adminClassL,
+      timeRawL,
+      sourceL,
+      locationL,
+      curTermL,
+      offTermL,
+    });
+
+    const catNormsAllL = effectiveAllCats.map((t) => fastLower(t));
 
     const crow: CatalogRow = {
       row_id: rows.length + 1,
@@ -1066,6 +1268,9 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
       credits: row.cred,
       category_norm: catNorm,
       category_raw: catRaw,
+      curriculum_category_norm: curNorm,
+      category_norms_all: catsAllStr,
+      all_categories: effectiveAllCats,
       exam_type: row.exam_type,
       term: row.term,
       curriculum_term: row.cur_term,
@@ -1094,6 +1299,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
       code_l: codeL,
       name_l: nameL,
       cat_norm_l: catNormL,
+      cat_norms_all_l: catNormsAllL,
       cat_raw_l: catRawL,
       source_l: sourceL,
       term_l: termL,
@@ -1137,6 +1343,7 @@ export function buildCatalogSnapshot(input: BuildCatalogSnapshotInput): CatalogS
     curriculumPlan: personal.curriculum_plan,
     offerings: effectiveOfferings,
     rows,
+    categoryRules: rules,
     dbPath,
     currentTerm,
     schemaWarnings,

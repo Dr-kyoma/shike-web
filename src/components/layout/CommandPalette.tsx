@@ -50,7 +50,7 @@ export function CommandPalette() {
   const jumpToGapFill = usePlannerStore((s) => s.jumpToGapFill);
   const effectiveTheme = usePlannerStore((s) => s.effectiveTheme);
   const setTheme = usePlannerStore((s) => s.setTheme);
-  const setNoticeOpen = usePlannerStore((s) => s.setNoticeOpen);
+  const openNotice = usePlannerStore((s) => s.openNotice);
   const openManual = usePlannerStore((s) => s.openManual);
   const setArchiveModalOpen = usePlannerStore((s) => s.setArchiveModalOpen);
   const completedSummary = usePlannerStore((s) => s.completedSummary);
@@ -241,7 +241,7 @@ export function CommandPalette() {
         group: "快捷操作",
         label: "打开使用手册",
         sublabel: "查看 7 章节功能指南、表格导入说明与快捷键速查",
-        badge: "v2.2",
+        badge: "v2.3",
         keywords: "manual guide help doc 手册 指南 帮助 教程 文档 常见问题 faq 快捷键",
         icon: BookOpenText,
         action: () => closeAndRun(() => openManual()),
@@ -252,7 +252,7 @@ export function CommandPalette() {
         label: "打开使用须知与免责声明",
         keywords: "notice 须知 声明 帮助",
         icon: Info,
-        action: () => closeAndRun(() => setNoticeOpen(true)),
+        action: () => closeAndRun(() => openNotice(false)),
       },
       {
         id: "act-health",
@@ -300,7 +300,7 @@ export function CommandPalette() {
     switchPlan,
     createPlan,
     setTheme,
-    setNoticeOpen,
+    openNotice,
     openManual,
     setArchiveModalOpen,
     completedSummary,

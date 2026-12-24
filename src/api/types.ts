@@ -86,6 +86,10 @@ export interface CourseSearchRow {
   // v2.2 cross-term committed active badge fields
   is_committed_active: 0 | 1;
   committed_terms: string;
+
+  // v2.3 per-offering category preservation & dual-affiliation fields
+  curriculum_category_norm?: string;
+  all_categories?: string[];
 }
 
 export interface CourseSelectionInput {
@@ -370,6 +374,9 @@ export interface CourseDetailOffering {
   credits: number | null;
   category_raw: string;
   category_norm: string;
+  // v2.3 per-offering category preservation & dual-affiliation fields
+  curriculum_category_norm?: string;
+  all_categories?: string[];
   teacher: string;
   class_name: string;
   admin_class: string;

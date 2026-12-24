@@ -8,7 +8,7 @@ import { STORAGE_KEYS } from "@/utils/constants";
 type ConfirmKind = "plan" | "reset_public" | "clear_personal" | "all_local" | null;
 
 export function LocalToolsCards() {
-  const setNoticeOpen = usePlannerStore((s) => s.setNoticeOpen);
+  const openNotice = usePlannerStore((s) => s.openNotice);
   const clearSelected = usePlannerStore((s) => s.clearSelected);
   const clearRecentSearches = usePlannerStore((s) => s.clearRecentSearches);
   const clearRecentViewed = usePlannerStore((s) => s.clearRecentViewed);
@@ -149,7 +149,7 @@ export function LocalToolsCards() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="xs" onClick={() => setNoticeOpen(true)}>
+            <Button variant="secondary" size="xs" onClick={() => openNotice(false)}>
               查看使用须知与隐私声明
             </Button>
             <Button

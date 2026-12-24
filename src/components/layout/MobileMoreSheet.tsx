@@ -35,7 +35,7 @@ export function MobileMoreSheet() {
   const theme = usePlannerStore((s) => s.theme);
   const setTheme = usePlannerStore((s) => s.setTheme);
   const openManual = usePlannerStore((s) => s.openManual);
-  const setNoticeOpen = usePlannerStore((s) => s.setNoticeOpen);
+  const openNotice = usePlannerStore((s) => s.openNotice);
   const health = usePlannerStore((s) => s.health);
   const healthLatencyMs = usePlannerStore((s) => s.healthLatencyMs);
   const pushToast = usePlannerStore((s) => s.pushToast);
@@ -158,7 +158,7 @@ export function MobileMoreSheet() {
             type="button"
             onClick={() => {
               setOpen(false);
-              setNoticeOpen(true);
+              openNotice(false);
             }}
             className={navRowClass(false)}
           >

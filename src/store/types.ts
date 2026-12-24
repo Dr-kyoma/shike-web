@@ -117,6 +117,7 @@ export interface UiSlice {
   effectiveTheme: "light" | "dark";
   commandPaletteOpen: boolean;
   noticeOpen: boolean;
+  noticeMandatory: boolean;
   manualOpen: boolean;
   manualSection: string;
   selectedRailOpen: boolean;
@@ -150,7 +151,9 @@ export interface UiSlice {
   setTheme: (mode: ThemeMode) => void;
   cycleTheme: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
-  setNoticeOpen: (open: boolean) => void;
+  openNotice: (mandatory?: boolean) => void;
+  closeNotice: () => void;
+  setNoticeOpen: (open: boolean, mandatory?: boolean) => void;
   openManual: (section?: string) => void;
   closeManual: () => void;
   setSelectedRailOpen: (open: boolean) => void;

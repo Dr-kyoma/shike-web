@@ -28,6 +28,9 @@ export interface CatalogRow {
   readonly credits: number | null;
   readonly category_norm: string;
   readonly category_raw: string;
+  readonly curriculum_category_norm: string;
+  readonly category_norms_all: string;
+  readonly all_categories: readonly string[];
   readonly exam_type: string;
   readonly term: string;
   readonly curriculum_term: string;
@@ -56,6 +59,7 @@ export interface CatalogRow {
   readonly code_l: string;
   readonly name_l: string;
   readonly cat_norm_l: string;
+  readonly cat_norms_all_l: readonly string[];
   readonly cat_raw_l: string;
   readonly source_l: string;
   readonly term_l: string;
@@ -114,6 +118,8 @@ export function catalogRowToResponseDict(
     credits: row.credits,
     category_norm: row.category_norm,
     category_raw: row.category_raw,
+    curriculum_category_norm: row.curriculum_category_norm,
+    all_categories: [...row.all_categories],
     exam_type: row.exam_type,
     term: row.term,
     curriculum_term: row.curriculum_term,
@@ -222,6 +228,7 @@ export interface BuildFilterOptionsInput {
   curriculumPlan: readonly SnapshotCurriculumPlanItem[];
   offerings: readonly PublicCatalogOffering[];
   rows: readonly CatalogRow[];
+  categoryRules: readonly CategoryMappingRule[];
   dbPath: string;
   currentTerm: string;
   schemaWarnings: readonly string[];
@@ -234,12 +241,17 @@ export function buildFilterOptions(input: BuildFilterOptionsInput): FilterOption
     curriculumPlan,
     offerings,
     rows,
+    categoryRules,
     dbPath,
     currentTerm,
     schemaWarnings,
   } = input;
 
   const catNormSet = new Set<string>();
+  const mappedBuckets = new Set<string>(["必修"]);
+  for (const rule of categoryRules) {
+    if (rule.category_norm) mappedBuckets.add(rule.category_norm);
+  }
   const catRawSet = new Set<string>();
   const sourceSet = new Set<string>();
   const termSet = new Set<string>();
@@ -293,6 +305,12 @@ export function buildFilterOptions(input: BuildFilterOptionsInput): FilterOption
 
   for (const r of rows) {
     addNonEmpty(adminClassSet, r.admin_class);
+    for (let j = 0; j < r.all_categories.length; j += 1) {
+      const tok = r.all_categories[j];
+      if (mappedBuckets.has(tok)) {
+        catNormSet.add(tok);
+      }
+    }
   }
 
   const creditMin = Number.isFinite(minCredit) ? minCredit : 0.0;

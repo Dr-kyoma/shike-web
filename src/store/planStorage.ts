@@ -421,8 +421,6 @@ export function loadRecentViewed(): RecentViewedCourse[] {
 
 export function shouldAutoOpenNotice(): boolean {
   if (typeof window !== "undefined") {
-    const fromHash = parseWorkspaceFromHash(window.location.hash);
-    if (fromHash === "data") return false;
     const params = new URLSearchParams(window.location.search);
     if (params.get("showNotice") === "1") return true;
     if (params.get("hideNotice") === "1") return false;
@@ -430,7 +428,7 @@ export function shouldAutoOpenNotice(): boolean {
   try {
     return localStorage.getItem(STORAGE_KEYS.HIDE_NOTICE) !== "1";
   } catch {
-    return false;
+    return true;
   }
 }
 

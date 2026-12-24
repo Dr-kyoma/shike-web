@@ -10,6 +10,7 @@ export interface DialogProps {
   ariaLabel?: string;
   size?: "sm" | "md" | "lg" | "palette" | "sheet";
   lightDismiss?: boolean;
+  dismissible?: boolean;
   hideHeader?: boolean;
   footer?: ReactNode;
   children: ReactNode;
@@ -67,6 +68,7 @@ export function Dialog({
   ariaLabel,
   size = "md",
   lightDismiss = true,
+  dismissible = true,
   hideHeader = false,
   footer,
   children,
@@ -75,7 +77,11 @@ export function Dialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  const openRef = useRef(open);
+  const dismissibleRef = useRef(dismissible);
   onCloseRef.current = onClose;
+  openRef.current = open;
+  dismissibleRef.current = dismissible;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -101,16 +107,35 @@ export function Dialog({
 
     const handleClose = () => {
       dialog.returnValue = "";
+      if (!openRef.current) return;
+      if (!dismissibleRef.current) {
+        if (typeof dialog.showModal === "function") {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute("open", "");
+        }
+        return;
+      }
       onCloseRef.current();
     };
 
     const handleCancel = (event: Event) => {
       event.preventDefault();
-      onCloseRef.current();
+      if (dismissibleRef.current) {
+        onCloseRef.current();
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !dismissibleRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
     };
 
     dialog.addEventListener("close", handleClose);
     dialog.addEventListener("cancel", handleCancel);
+    dialog.addEventListener("keydown", handleKeyDown);
 
     // Fallback light-dismiss for browsers without native `closedby` attribute support
     const supportsClosedBy = "closedBy" in HTMLDialogElement.prototype;
@@ -122,17 +147,21 @@ export function Dialog({
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (!dismissibleRef.current) {
+        pressedOutside = false;
+        return;
+      }
       pressedOutside = isOutside(e);
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutside(e)) {
+      if (dismissibleRef.current && pressedOutside && isOutside(e)) {
         onCloseRef.current();
       }
       pressedOutside = false;
     };
 
-    if (lightDismiss && !supportsClosedBy) {
+    if (dismissible && lightDismiss && !supportsClosedBy) {
       dialog.addEventListener("pointerdown", handlePointerDown);
       dialog.addEventListener("pointerup", handlePointerUp);
     }
@@ -140,10 +169,11 @@ export function Dialog({
     return () => {
       dialog.removeEventListener("close", handleClose);
       dialog.removeEventListener("cancel", handleCancel);
+      dialog.removeEventListener("keydown", handleKeyDown);
       dialog.removeEventListener("pointerdown", handlePointerDown);
       dialog.removeEventListener("pointerup", handlePointerUp);
     };
-  }, [lightDismiss]);
+  }, [dismissible, lightDismiss]);
 
   const sizeClass =
     size === "sm"
@@ -156,12 +186,14 @@ export function Dialog({
             ? "planner-dialog-sheet"
             : "";
 
+  const closedByValue = !dismissible ? "none" : lightDismiss ? "any" : "closerequest";
+
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={title && !hideHeader ? titleId : undefined}
       aria-label={!title || hideHeader ? ariaLabel || title || "对话框" : undefined}
-      {...({ closedby: lightDismiss ? "any" : "closerequest" } as Record<string, string>)}
+      {...({ closedby: closedByValue } as Record<string, string>)}
       className={cn("planner-dialog", sizeClass, className)}
     >
       {!hideHeader && (
@@ -176,14 +208,16 @@ export function Dialog({
               <p className="text-xs text-ink-tertiary mt-1 leading-relaxed">{subtitle}</p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭对话框"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-hover hover:text-ink transition-colors"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {dismissible && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭对话框"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-hover hover:text-ink transition-colors"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 

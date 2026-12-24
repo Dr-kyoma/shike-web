@@ -47,7 +47,7 @@ export function Sidebar() {
   const refreshHealth = usePlannerStore((s) => s.refreshHealth);
   const theme = usePlannerStore((s) => s.theme);
   const setTheme = usePlannerStore((s) => s.setTheme);
-  const setNoticeOpen = usePlannerStore((s) => s.setNoticeOpen);
+  const openNotice = usePlannerStore((s) => s.openNotice);
   const openManual = usePlannerStore((s) => s.openManual);
   const plans = usePlannerStore((s) => s.plans);
   const activePlanId = usePlannerStore((s) => s.activePlanId);
@@ -87,7 +87,7 @@ export function Sidebar() {
   const statusTooltip = healthError
     ? `初始化异常：${healthError}\n点击重试`
     : health
-      ? `纯浏览器本地引擎（离线可用 · 零云端上传）\n索引记录：${health.catalog_rows.toLocaleString()} 条\n当前学期：${health.current_term || "未设置"}\n版本：v${health.version || "2.2.0"}`
+      ? `纯浏览器本地引擎（离线可用 · 零云端上传）\n索引记录：${health.catalog_rows.toLocaleString()} 条\n当前学期：${health.current_term || "未设置"}\n版本：v${health.version || "2.3.0"}`
       : "正在加载本地 IndexedDB 课程目录与位掩码引擎";
 
   return (
@@ -112,7 +112,7 @@ export function Sidebar() {
             <span className="flex items-center gap-1.5">
               <span className="text-[15px] font-bold tracking-tight text-ink">拾课</span>
               <span className="rounded px-1 py-0.25 text-[10px] font-semibold font-mono bg-accent-soft text-accent-text border border-accent-border">
-                Web
+                v2.3
               </span>
             </span>
             <span className="block text-[11px] text-ink-tertiary truncate leading-tight">
@@ -262,7 +262,7 @@ export function Sidebar() {
 
           <button
             type="button"
-            onClick={() => setNoticeOpen(true)}
+            onClick={() => openNotice(false)}
             className="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-ink-tertiary hover:bg-hover hover:text-ink transition-colors"
           >
             <span className="inline-flex items-center gap-1.5">

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   CATEGORY_MAPPINGS,
+  COARSE_CATEGORY_TOKENS,
   COURSE_NAME_ALIASES,
   FAIL_SCORE_TOKENS,
+  GENERIC_OFFERING_CATEGORIES,
   OccupiedScheduleMask,
   buildCategoryRules,
   buildCourseMeta,
@@ -12,6 +14,7 @@ import {
   categoryMatchKey,
   clampDisplayPeriods,
   cleanText,
+  combineCategoryParts,
   combineTime,
   compactText,
   completedOverrideKey,
@@ -23,7 +26,9 @@ import {
   courseTitle,
   detectAutoFailed,
   escapeIcsText,
+  extractCombinedCategory,
   extractCourseCodeName,
+  findCategoryColumns,
   findColumn,
   findFirstColumn,
   findHeaderRow,
@@ -49,6 +54,7 @@ import {
   requirementCategory,
   resolveCategory,
   resolveCompletedEntry,
+  resolveGraduationCategory,
   resolvedCourseIdentity,
   rowHasContent,
   rowToJson,
@@ -417,6 +423,178 @@ describe("categories & courseMeta", () => {
     expect(courseTitle({ course_code: "100001", course_name: "宏观经济学" })).toBe(
       "100001 宏观经济学",
     );
+  });
+
+  it("detects & combines multi-column spreadsheet categories without duplicating suffixes (v2.3)", () => {
+    expect(COARSE_CATEGORY_TOKENS.has("选修课")).toBe(true);
+    expect(GENERIC_OFFERING_CATEGORIES.has("公共课/任选课")).toBe(true);
+
+    const cols = ["课程代码", "课程类别一", "课程地位", "课程类别二", "备注类别"];
+    expect(findCategoryColumns(cols)).toEqual([
+      "课程类别二",
+      "课程类别一",
+      "课程地位",
+      "备注类别",
+    ]);
+    expect(findCategoryColumns(cols, false)).toEqual([
+      "课程类别二",
+      "课程类别一",
+      "备注类别",
+    ]);
+    expect(findCategoryColumns(cols, { includeStatus: false })).toEqual([
+      "课程类别二",
+      "课程类别一",
+      "备注类别",
+    ]);
+
+    expect(combineCategoryParts(["选修课", "2024专业教育课/学科开放课"])).toBe(
+      "2024专业教育课/学科开放课/选修课",
+    );
+    expect(combineCategoryParts(["2024专业教育课/学科开放课/选修课", "选修课"])).toBe(
+      "2024专业教育课/学科开放课/选修课",
+    );
+    expect(combineCategoryParts(["必修课", "2024专业教育课/专业必修课"])).toBe(
+      "2024专业教育课/专业必修课/必修课",
+    );
+    expect(combineCategoryParts(["2024专业教育课/学科开放课", "学科开放课"])).toBe(
+      "2024专业教育课/学科开放课",
+    );
+    expect(combineCategoryParts(["", null, "  "])).toBe("");
+    expect(combineCategoryParts(["美育"])).toBe("美育");
+
+    const catCols = findCategoryColumns(["课程类别一", "课程类别二"]);
+    expect(
+      extractCombinedCategory(
+        { 课程类别一: "选修课", 课程类别二: "2024专业教育课/学科开放课" },
+        catCols,
+      ),
+    ).toBe("2024专业教育课/学科开放课/选修课");
+  });
+
+  it("tracks gen_ed_norm in courseMeta and resolves graduation categories with curriculum priority (v2.3)", () => {
+    const meta = buildCourseMeta({
+      rules,
+      curriculumPlan: [
+        {
+          course_code: "1004004022",
+          course_name: "财经法规与商业伦理",
+          credits: 2,
+          category_raw: "2024专业教育课/学科开放课",
+          is_required: 0,
+        },
+      ],
+      offerings: [
+        {
+          course_code: "1004004022",
+          course_name: "财经法规与商业伦理",
+          credits: 2,
+          category_raw: "2024专业教育课/专业方向课/选修课",
+          source: "pre_schedule",
+        },
+        {
+          course_code: "1004004283",
+          course_name: "财务报表分析",
+          credits: 2,
+          category_raw: "2024专业教育课/专业方向课/选修课",
+          source: "pre_schedule",
+        },
+        {
+          course_code: "1004004283",
+          course_name: "财务报表分析",
+          credits: 2,
+          category_raw: "2024专业教育课/学科开放课/选修课",
+          source: "pre_schedule",
+        },
+        {
+          course_code: "300001",
+          course_name: "哲学导论",
+          credits: 2,
+          category_raw: "公共课/任选课",
+          source: "pre_schedule",
+        },
+        {
+          course_code: "300001",
+          course_name: "哲学导论",
+          credits: 2,
+          category_raw: "哲学、思维与语言",
+          source: "general_education",
+        },
+      ],
+    });
+
+    // general_education offering populates gen_ed_norm/gen_ed_raw and wins over generic pre_schedule offering
+    const genEd = meta.get("300001");
+    expect(genEd?.gen_ed_norm).toBe("哲学、思维与语言选修课");
+    expect(genEd?.gen_ed_raw).toBe("哲学、思维与语言");
+    expect(resolveCategory({ course_code: "300001" }, meta, rules)).toEqual([
+      "哲学、思维与语言选修课",
+      "哲学、思维与语言",
+    ]);
+
+    // Curriculum course ALWAYS credits curriculum bucket even when offering is 专业方向
+    expect(
+      resolveGraduationCategory(
+        {
+          course_code: "1004004022",
+          course_name: "财经法规与商业伦理",
+          category_raw: "2024专业教育课/专业方向课/选修课",
+          category_norm: "专业方向选修课",
+        },
+        meta,
+        rules,
+      ),
+    ).toEqual(["学科开放选修课", "2024专业教育课/学科开放课"]);
+
+    // Non-curriculum course uses each offering's own category without cross-contamination
+    expect(
+      resolveGraduationCategory(
+        {
+          course_code: "1004004283",
+          course_name: "财务报表分析",
+          category_raw: "2024专业教育课/学科开放课/选修课",
+        },
+        meta,
+        rules,
+      ),
+    ).toEqual(["学科开放选修课", "2024专业教育课/学科开放课/选修课"]);
+    expect(
+      resolveGraduationCategory(
+        {
+          course_code: "1004004283",
+          course_name: "财务报表分析",
+          category_raw: "2024专业教育课/专业方向课/选修课",
+        },
+        meta,
+        rules,
+      ),
+    ).toEqual(["专业方向选修课", "2024专业教育课/专业方向课/选修课"]);
+
+    // Non-curriculum generic offering falls back to gen_ed_norm
+    expect(
+      resolveGraduationCategory(
+        {
+          course_code: "300001",
+          course_name: "哲学导论",
+          category_raw: "公共课/任选课",
+          category_norm: "公共课/任选课",
+        },
+        meta,
+        rules,
+      ),
+    ).toEqual(["哲学、思维与语言选修课", "哲学、思维与语言"]);
+
+    // Non-curriculum required offering maps to 必修
+    expect(
+      resolveGraduationCategory(
+        {
+          course_code: "999999",
+          course_name: "未知专业必修",
+          category_raw: "2024专业教育课/专业必修课",
+        },
+        meta,
+        rules,
+      ),
+    ).toEqual(["必修", "2024专业教育课/专业必修课"]);
   });
 });
 

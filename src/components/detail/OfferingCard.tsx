@@ -1,12 +1,13 @@
 import { Calendar, CalendarCheck, CalendarPlus, Check, Clock, Globe, MapPin, Plus, User } from "lucide-react";
 import type { CompactTimeSlot, CourseDetailOffering, RowConflictInfo } from "@/api/types";
-import { Badge, Button } from "@/components/common";
+import { Badge, Button, Tooltip } from "@/components/common";
 import { ConflictBadge } from "@/components/search/ConflictBadge";
 import { cn } from "@/utils/cn";
 import { WEEKDAYS } from "@/utils/constants";
 
 export interface OfferingCardProps {
   offering: CourseDetailOffering;
+  curriculumCategoryNorm?: string;
   isSelected: boolean;
   isInTimetable: boolean;
   conflict: RowConflictInfo | null;
@@ -35,6 +36,7 @@ function formatSlotBadge(slot: CompactTimeSlot): string {
 
 export function OfferingCard({
   offering,
+  curriculumCategoryNorm,
   isSelected,
   isInTimetable,
   conflict,
@@ -43,6 +45,13 @@ export function OfferingCard({
   onToggleTimetable,
 }: OfferingCardProps) {
   const hasConflict = Boolean(conflict?.has_conflict);
+  const currCat = (offering.curriculum_category_norm || curriculumCategoryNorm || "").trim();
+  const hasDualCategory = Boolean(
+    currCat && offering.category_norm && currCat !== offering.category_norm,
+  );
+  const dualTooltip = hasDualCategory
+    ? `本班次按「${offering.category_norm}」开课，在你的培养方案中归属「${currCat}」，筛选任一板块均可命中`
+    : "";
 
   return (
     <article
@@ -64,6 +73,25 @@ export function OfferingCard({
           </span>
           {offering.is_current_term === 1 && (
             <Badge variant="accent" size="xs">本学期</Badge>
+          )}
+          {offering.category_norm && (
+            <Badge variant="neutral" size="xs">{offering.category_norm}</Badge>
+          )}
+          {hasDualCategory && (
+            <Tooltip
+              content={dualTooltip}
+              side="top"
+              className="w-60 whitespace-normal text-left leading-relaxed"
+            >
+              <Badge
+                variant="accent"
+                size="xs"
+                className="cursor-help"
+                title={dualTooltip}
+              >
+                方案: {currCat}
+              </Badge>
+            </Tooltip>
           )}
           {offering.is_online === 1 && (
             <Badge

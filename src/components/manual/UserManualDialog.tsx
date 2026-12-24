@@ -51,7 +51,7 @@ export function UserManualDialog() {
   const openManual = usePlannerStore((s) => s.openManual);
   const closeManual = usePlannerStore((s) => s.closeManual);
   const setWorkspace = usePlannerStore((s) => s.setWorkspace);
-  const setNoticeOpen = usePlannerStore((s) => s.setNoticeOpen);
+  const openNotice = usePlannerStore((s) => s.openNotice);
   const pushToast = usePlannerStore((s) => s.pushToast);
 
   const [query, setQuery] = useState("");
@@ -201,7 +201,7 @@ export function UserManualDialog() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 id={titleId} className="text-[15px] sm:text-base font-bold text-ink truncate">
-                拾课 Web 使用手册
+                拾课 Web v2.3 使用手册
               </h1>
               <Badge
                 variant="success"
@@ -295,7 +295,7 @@ export function UserManualDialog() {
           type="button"
           onClick={() => {
             closeManual();
-            setNoticeOpen(true);
+            openNotice(false);
           }}
           className="inline-flex items-center gap-1.5 text-xs text-ink-tertiary hover:text-ink transition-colors"
         >

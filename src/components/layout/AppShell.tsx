@@ -47,7 +47,8 @@ export function AppShell({ children, overlays }: AppShellProps) {
   const theme = usePlannerStore((s) => s.theme);
   const setTheme = usePlannerStore((s) => s.setTheme);
   const noticeOpen = usePlannerStore((s) => s.noticeOpen);
-  const setNoticeOpen = usePlannerStore((s) => s.setNoticeOpen);
+  const noticeMandatory = usePlannerStore((s) => s.noticeMandatory);
+  const closeNotice = usePlannerStore((s) => s.closeNotice);
   const selectedRailOpen = usePlannerStore((s) => s.selectedRailOpen);
   const openExportPreview = usePlannerStore((s) => s.openExportPreview);
   const setPwaUpdateAvailable = usePlannerStore((s) => s.setPwaUpdateAvailable);
@@ -128,6 +129,20 @@ export function AppShell({ children, overlays }: AppShellProps) {
   // Global keyboard shortcuts: Ctrl+K, Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const state = usePlannerStore.getState();
+      if (state.noticeOpen && state.noticeMandatory) {
+        const keyLower = e.key.toLowerCase();
+        if (
+          e.key === "Escape" ||
+          ((e.ctrlKey || e.metaKey) && (keyLower === "k" || keyLower === "z" || keyLower === "y")) ||
+          (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey)
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
+
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
 
@@ -196,7 +211,8 @@ export function AppShell({ children, overlays }: AppShellProps) {
       <ExportFallbackDialog />
       <NoticeDialog
         open={noticeOpen}
-        onClose={() => setNoticeOpen(false)}
+        mandatory={noticeMandatory}
+        onClose={closeNotice}
         fetchNotice={() => api.getNotice()}
       />
       <ToastViewport toasts={toasts} onDismiss={dismissToast} />

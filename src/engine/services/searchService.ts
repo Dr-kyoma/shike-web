@@ -37,6 +37,16 @@ function matchesAny(haystackL: string, needlesL: readonly string[]): boolean {
   return false;
 }
 
+function matchesAnyToken(tokensL: readonly string[], needlesL: readonly string[]): boolean {
+  for (let i = 0; i < needlesL.length; i += 1) {
+    const needle = needlesL[i];
+    for (let j = 0; j < tokensL.length; j += 1) {
+      if (tokensL[j].includes(needle)) return true;
+    }
+  }
+  return false;
+}
+
 function cmpStr(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
@@ -261,7 +271,7 @@ export function searchCourses(
       if (classQ && !row.class_name_l.includes(classQ)) continue;
       if (adminQ && !row.admin_class_l.includes(adminQ)) continue;
       if (locQ && !row.location_l.includes(locQ)) continue;
-      if (catNormL.length > 0 && !matchesAny(row.cat_norm_l, catNormL)) continue;
+      if (catNormL.length > 0 && !matchesAnyToken(row.cat_norms_all_l, catNormL)) continue;
       if (catRawL.length > 0 && !matchesAny(row.cat_raw_l, catRawL)) continue;
       if (sourceL.length > 0 && !matchesAny(row.source_l, sourceL)) continue;
       if (termL.length > 0 && !matchesAny(row.term_l, termL)) continue;

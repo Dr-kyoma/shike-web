@@ -178,7 +178,7 @@ export function createLocalApi(store: CatalogStore = catalogStore) {
         catalog_ready: snap.catalog_ready,
         catalog_rows: snap.rows.length,
         catalog_built_at: snap.built_at,
-        version: "2.2.0-web",
+        version: "2.3.0-web",
       };
       return { health, latencyMs };
     },

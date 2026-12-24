@@ -3,7 +3,7 @@ import type {
   CourseDetailOffering,
   CourseDetailSummary,
 } from "@/api/types";
-import { cleanText, intOrNone, toFloat } from "../domain";
+import { cleanText, intOrNone, mapCategory, toFloat } from "../domain";
 import type { CatalogStore } from "./catalogStore";
 import { compareTerms, findMatchingCommittedCourses } from "./committedCache";
 
@@ -162,7 +162,11 @@ export function getCourseDetail(
       term: termStr,
       credits: toFloat(r.credits, null),
       category_raw: crow ? crow.category_raw : cleanText(r.category_raw),
-      category_norm: crow ? crow.category_norm : "",
+      category_norm: crow
+        ? crow.category_norm
+        : mapCategory(cleanText(r.category_raw), snapshot.category_rules),
+      curriculum_category_norm: crow ? crow.curriculum_category_norm : "",
+      all_categories: crow ? [...crow.all_categories] : [],
       teacher: cleanText(r.teacher),
       class_name: cleanText(r.class_name),
       admin_class: crow ? crow.admin_class : cleanText(r.admin_class || r.class_name),
