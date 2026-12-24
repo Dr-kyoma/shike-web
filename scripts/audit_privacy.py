@@ -8,6 +8,9 @@ Checks:
 4. Raw binary + text scan across EVERY file (skipping `node_modules`, `.git`, `*.png`, and
    `dist` unless `--include-dist`) for forbidden personal names, local usernames, local user
    directory paths, and personal Excel filenames.
+   - Public URL allowlist (exact case-insensitive substrings only):
+     `github.com/dr-kyoma/shike-web`, `dr-kyoma.github.io/shike-web`.
+   - Public notice feedback email allowlist (`public/notice.json`, `dist/notice.json` only).
 
 Exit code: 0 on 100% PASS, non-zero (1) on ANY privacy finding or schema violation.
 """
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -64,10 +68,16 @@ _TOKEN_WIN_USERS_FS: bytes = ("c:/" + "users").encode("ascii")
 _TOKEN_PERSONAL_DIR_BS: bytes = ("c:\\" + "users\\" + "ky" + "oma").encode("ascii")
 _TOKEN_PERSONAL_DIR_FS: bytes = ("c:/" + "users/" + "ky" + "oma").encode("ascii")
 _ALLOWED_NOTICE_EMAIL: bytes = ("ky" + "oma249@gmail.com").encode("ascii")
+_ALLOWED_PUBLIC_URL_RE = re.compile(
+    (
+        r"github\.com/dr-" + "ky" + "oma/shike-web"
+        + r"|dr-" + "ky" + r"oma\.github\.io/shike-web"
+    ).encode("ascii"),
+    re.IGNORECASE,
+)
 _NOTICE_REL_PATHS: frozenset[str] = frozenset({"public/notice.json", "dist/notice.json"})
 
-STRICT_BYTE_RULES: tuple[tuple[str, bytes], ...] = (
-    ("forbidden_username_titlecase", _TOKEN_USERNAME_TITLE),
+STRICT_UNSTRIPPED_BYTE_RULES: tuple[tuple[str, bytes], ...] = (
     ("forbidden_author_real_name_utf8", _TOKEN_REAL_NAME_UTF8),
     ("forbidden_author_real_name_utf16le", _TOKEN_REAL_NAME_UTF16LE),
     ("forbidden_personal_excel_completed", _TOKEN_EXCEL_COMPLETED),
@@ -253,7 +263,8 @@ def run_audit(root: Path, *, include_dist: bool = False) -> dict[str, Any]:
             bytes_scanned += len(data)
             data_low = data.lower()
 
-            for rule_name, token in STRICT_BYTE_RULES:
+            # 1. Always-strict unstripped checks (real name, personal Excel filenames)
+            for rule_name, token in STRICT_UNSTRIPPED_BYTE_RULES:
                 if token in data:
                     findings.append(
                         AuditFinding(
@@ -264,17 +275,30 @@ def run_audit(root: Path, *, include_dist: bool = False) -> dict[str, Any]:
                         )
                     )
 
-            # Case-insensitive username check: forbidden everywhere except author email in notice.json
-            if _TOKEN_USERNAME_CI in data_low:
+            # 2. Local username checks: allow ONLY exact public GitHub repo/pages URLs
+            #    (and public author feedback email strictly inside public/dist notice.json).
+            url_stripped = _ALLOWED_PUBLIC_URL_RE.sub(b"", data)
+            if _TOKEN_USERNAME_TITLE in url_stripped:
+                findings.append(
+                    AuditFinding(
+                        "CRITICAL",
+                        "forbidden_username_titlecase",
+                        rel,
+                        "Matched strict privacy rule `forbidden_username_titlecase` outside allowlisted public URLs",
+                    )
+                )
+
+            url_stripped_low = url_stripped.lower()
+            if _TOKEN_USERNAME_CI in url_stripped_low:
                 if rel in _NOTICE_REL_PATHS:
-                    stripped = data_low.replace(_ALLOWED_NOTICE_EMAIL, b"")
+                    stripped = url_stripped_low.replace(_ALLOWED_NOTICE_EMAIL, b"")
                     if _TOKEN_USERNAME_CI in stripped:
                         findings.append(
                             AuditFinding(
                                 "CRITICAL",
                                 "forbidden_username_in_notice",
                                 rel,
-                                "Notice file contains local username outside allowed author feedback email",
+                                "Notice file contains local username outside allowed feedback email & public repo URLs",
                             )
                         )
                 else:
@@ -283,10 +307,11 @@ def run_audit(root: Path, *, include_dist: bool = False) -> dict[str, Any]:
                             "CRITICAL",
                             "forbidden_username_ci",
                             rel,
-                            "Matched case-insensitive local username token",
+                            "Matched case-insensitive local username token outside allowlisted public URLs",
                         )
                     )
 
+            # 3. Local filesystem path checks (unstripped)
             for rule_name, token in CI_PATH_RULES:
                 if token in data_low:
                     findings.append(
@@ -365,7 +390,7 @@ def render_markdown_report(result: dict[str, Any]) -> str:
         "| Forbidden DB & Excel artifacts (`*.db`, `*.sqlite*`, `*.xls`, `*.xlsx`) | Full tree | "
         + ("PASS" if not any(f["rule"] == "forbidden_file_artifact" for f in result["findings"]) else "FAIL")
         + " |",
-        "| Author real name & local username tokens (UTF-8 / UTF-16LE / CI) | All scanned files (email allowlist in `notice.json` only) | "
+        "| Author real name & local username tokens (UTF-8 / UTF-16LE / CI) | All scanned files (exact public repo/pages URL & notice feedback email allowlist only) | "
         + (
             "PASS"
             if not any(

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eraser, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { Eraser, ExternalLink, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/api/client";
 import { Button, Card, Dialog } from "@/components/common";
 import { usePlannerStore } from "@/store/usePlannerStore";
@@ -143,12 +143,21 @@ export function LocalToolsCards() {
               纯前端隐私架构与使用须知
             </h3>
             <p className="text-xs text-ink-tertiary mt-0.5 leading-relaxed">
-              拾课 Web 无需注册、不设后端数据库，静态站点仅分发脱敏后的公共开课目录（
+              个人成绩单、培养方案与选课方案 100% 留存当前设备浏览器本地（IndexedDB / localStorage），零云端上传；全部源码与预置公共课表（
               <code className="font-mono text-[11px] text-ink">public-catalog.json</code>
-              ），您上传的 Excel 表格仅在浏览器内存内即时解析并写入本机 IndexedDB。
+              ）托管于公开仓库，随时可查。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="https://github.com/Dr-kyoma/shike-web"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-6.5 px-2.5 py-1 rounded-[6px] border border-accent-border bg-accent-soft/60 text-xs font-medium text-accent-text hover:bg-accent-soft transition-colors whitespace-nowrap"
+            >
+              <span>核查公开源码仓库 (GitHub)</span>
+              <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+            </a>
             <Button variant="secondary" size="xs" onClick={() => openNotice(false)}>
               查看使用须知与隐私声明
             </Button>

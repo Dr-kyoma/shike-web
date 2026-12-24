@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T09:42:53Z",
-  "content_hash": "1d76793424e224ed",
-  "default_term": "2026-2027学年第一学期",
+  "generated_at": "2026-12-24T11:28:57Z",
+  "content_hash": "972fc2fb35968316",
+  "default_term": "2026-2027学年第二学期",
   "terms": [
     "2025-2026学年第二学期",
     "2026-2027学年第一学期",
     "2026-2027学年第二学期"
   ],
-  "offerings_count": 6563,
-  "courses_count": 1805
+  "offerings_count": 11887,
+  "courses_count": 2718
 }

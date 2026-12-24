@@ -28,6 +28,8 @@ import {
   escapeIcsText,
   extractCombinedCategory,
   extractCourseCodeName,
+  extractLocationsFromTimeLocation,
+  extractTimeOnlyFromTimeLocation,
   findCategoryColumns,
   findColumn,
   findFirstColumn,
@@ -196,6 +198,87 @@ describe("timeParser", () => {
 
     const oddSlots = parseManualSlotTuples("1-16周(单) 周一 第1-2节");
     expect(oddSlots).toEqual([[1, [1, 2], [1, 3, 5, 7, 9, 11, 13, 15]]]);
+  });
+
+  it("parses multi-segment time-location strings with independent per-segment weeks and extracts rooms", () => {
+    const multiAllAndEven =
+      "1-16周 一[8-9] 麦三教3113(70),1-16周 四[3-4] 麦三教3113(70),1-16周(双) 四[6-7] 麦三教3113(70)";
+    const entriesA = parseTimeEntries(multiAllAndEven);
+    expect(entriesA).toHaveLength(3);
+    expect(entriesA[0]).toMatchObject({
+      weekday: 1,
+      periods: [8, 9],
+      week_start: 1,
+      week_end: 16,
+      week_type: "all",
+    });
+    expect(entriesA[0].weeks).toHaveLength(16);
+    expect(entriesA[1]).toMatchObject({
+      weekday: 4,
+      periods: [3, 4],
+      week_start: 1,
+      week_end: 16,
+      week_type: "all",
+    });
+    expect(entriesA[2]).toMatchObject({
+      weekday: 4,
+      periods: [6, 7],
+      week_start: 2,
+      week_end: 16,
+      week_type: "even",
+      weeks: [2, 4, 6, 8, 10, 12, 14, 16],
+    });
+    expect(extractLocationsFromTimeLocation(multiAllAndEven)).toBe("麦三教3113");
+    expect(extractTimeOnlyFromTimeLocation(multiAllAndEven)).toBe(
+      "1-16周 一[8-9], 1-16周 四[3-4], 1-16周(双) 四[6-7]",
+    );
+
+    const oddAndEvenRooms =
+      "1-16周(单) 五[3-5] 麦一教1412(60),1-16周(双) 五[3-5] 数字经济实训大楼S306(48)";
+    const entriesB = parseTimeEntries(oddAndEvenRooms);
+    expect(entriesB).toHaveLength(2);
+    expect(entriesB[0]).toMatchObject({
+      weekday: 5,
+      periods: [3, 4, 5],
+      week_type: "odd",
+      weeks: [1, 3, 5, 7, 9, 11, 13, 15],
+    });
+    expect(entriesB[1]).toMatchObject({
+      weekday: 5,
+      periods: [3, 4, 5],
+      week_type: "even",
+      weeks: [2, 4, 6, 8, 10, 12, 14, 16],
+    });
+    expect(extractLocationsFromTimeLocation(oddAndEvenRooms)).toBe(
+      "麦一教1412 / 数字经济实训大楼S306",
+    );
+    expect(extractTimeOnlyFromTimeLocation(oddAndEvenRooms)).toBe(
+      "1-16周(单) 五[3-5], 1-16周(双) 五[3-5]",
+    );
+    // Roundtrip: parsing extracted time-only text produces identical schedules
+    expect(parseTimeEntries(extractTimeOnlyFromTimeLocation(oddAndEvenRooms)).map((e) => [
+      e.weekday,
+      e.periods,
+      e.weeks,
+      e.week_type,
+    ])).toEqual(entriesB.map((e) => [e.weekday, e.periods, e.weeks, e.week_type]));
+
+    // Empty bracket / unscheduled format does not crash and returns []
+    expect(parseTimeEntries("2-9周 []")).toEqual([]);
+    expect(parseTimeEntries("1-8周 [ ]")).toEqual([]);
+    expect(extractLocationsFromTimeLocation("2-9周 []")).toBe("");
+    expect(extractTimeOnlyFromTimeLocation("2-9周 []")).toBe("2-9周 []");
+
+    // Comma-separated week list without explicit weeksText stays intact
+    const commaWeeks = parseTimeEntries("3,4,8,9 三[10-13节]");
+    expect(commaWeeks).toHaveLength(1);
+    expect(commaWeeks[0].weeks).toEqual([3, 4, 8, 9]);
+
+    // No-location segment returns empty location string cleanly
+    expect(extractLocationsFromTimeLocation("1-16周 二[1-2]")).toBe("");
+    expect(combineTime({ 上课时间地点: oddAndEvenRooms }, ["上课时间地点"])).toBe(
+      "1-16周(单) 五[3-5], 1-16周(双) 五[3-5]",
+    );
   });
 });
 

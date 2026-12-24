@@ -4,10 +4,12 @@ import {
   CheckCircle2,
   Copy,
   Database,
+  ExternalLink,
   FileText,
   FolderSync,
   HardDrive,
   RefreshCw,
+  ShieldCheck,
   UploadCloud,
   UserCheck,
   X,
@@ -185,6 +187,24 @@ export function DataManagementView() {
               返回查课
             </Button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-success-border/70 bg-success-soft/35 px-3.5 py-2.5 text-xs">
+          <span className="flex items-start sm:items-center gap-2 text-success-text leading-relaxed min-w-0">
+            <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            <span>
+              个人成绩单、培养方案与选课方案 <strong>100% 留存当前设备浏览器本地，零云端上传</strong>；全部源码与预置公共课表公开可查。
+            </span>
+          </span>
+          <a
+            href="https://github.com/Dr-kyoma/shike-web"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-success-border bg-surface px-2.5 py-1.5 text-xs font-medium text-success-text hover:bg-success-soft transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>核查公开源码仓库 (GitHub)</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
         </div>
 
         {health && health.warnings.length > 0 && (

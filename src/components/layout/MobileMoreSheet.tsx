@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Database,
   Download,
+  ExternalLink,
   Info,
   Monitor,
   Moon,
@@ -175,6 +176,26 @@ export function MobileMoreSheet() {
             </span>
             <ChevronRight className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
           </button>
+
+          <a
+            href="https://github.com/Dr-kyoma/shike-web"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={navRowClass(false)}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-success-text">
+                <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">开源可查 · GitHub</span>
+                <span className="block text-xs text-ink-tertiary truncate">
+                  纯前端本地存储 · 源码与公共课表公开可查
+                </span>
+              </span>
+            </span>
+            <ExternalLink className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
+          </a>
         </div>
 
         {/* Theme Switcher */}

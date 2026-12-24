@@ -4,6 +4,7 @@ import {
   BookOpenText,
   CalendarDays,
   Database,
+  ExternalLink,
   GraduationCap,
   Info,
   Monitor,
@@ -271,6 +272,21 @@ export function Sidebar() {
             </span>
             <span className="font-mono text-[10px] text-ink-muted">Ctrl+K</span>
           </button>
+
+          <a
+            href="https://github.com/Dr-kyoma/shike-web"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block w-full rounded-lg border border-line/80 bg-surface/80 px-2.5 py-1.5 text-left transition-colors hover:border-line-default hover:bg-hover/60"
+          >
+            <span className="flex items-center justify-between gap-1.5 text-xs font-medium text-ink-secondary">
+              <span>开源可查 · GitHub</span>
+              <ExternalLink className="h-3 w-3 shrink-0 text-ink-muted" aria-hidden="true" />
+            </span>
+            <span className="block text-[10px] text-ink-muted leading-snug mt-0.5 truncate">
+              纯前端本地存储 · 源码与公共课表公开可查
+            </span>
+          </a>
         </div>
       </div>
     </aside>

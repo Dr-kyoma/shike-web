@@ -17,6 +17,7 @@ import {
   containsOnlineKeyword,
   extractCombinedCategory,
   extractCourseCodeName,
+  extractLocationsFromTimeLocation,
   findCategoryColumns,
   findColumn,
   findFirstColumn,
@@ -102,6 +103,7 @@ function dupKey(params: {
   category_raw: string;
   teacher: string;
   class_name: string;
+  admin_class?: string;
   time_raw: string;
   location: string;
   source: string;
@@ -115,7 +117,7 @@ function dupKey(params: {
     cleanText(params.category_raw),
     cleanText(params.teacher),
     cleanText(params.class_name),
-    cleanText(params.row_json["21"] ?? ""),
+    cleanText(params.row_json["21"] ?? "") || cleanText(params.admin_class ?? ""),
     cleanText(params.row_json["12"] ?? ""),
     cleanText(params.time_raw),
     cleanText(params.location),
@@ -622,23 +624,60 @@ class WorkingImporter {
   }
 
   private importPreSchedule(fileKey: string, sheets: SheetMatrixMap): void {
-    for (const [sheetName, rows] of Object.entries(sheets)) {
+    const sheetEntries = Object.entries(sheets);
+    const hasMultipleSheets = sheetEntries.length > 1;
+    for (const [sheetName, rows] of sheetEntries) {
       const [cols, records, headerRow] = tableFromRows(rows);
       if (records.length === 0) continue;
 
       const codeCol = findColumn(cols, ["课程代码", "课程编码"], ["课程代码", "课程编码"]);
       const nameCol = findColumn(cols, ["课程名称", "课程名"], ["课程名称", "课程名"]);
+      const courseCol =
+        !codeCol && !nameCol
+          ? findFirstColumn(cols, COURSE_FIELD_ALIASES)
+          : findColumn(cols, ["课程", "课程/环节"], []);
       const creditCol = findColumn(cols, ["学分"], ["学分"]);
       const catCols = findCategoryColumns(cols, true);
-      const teacherCol = findColumn(cols, ["主讲教师姓名", "教师"], ["教师姓名", "教师"]);
+      const teacherCol = findColumn(
+        cols,
+        ["主讲教师姓名", "任课教师", "教师"],
+        ["教师姓名", "任课教师", "教师"],
+      );
       const classCol = findColumn(cols, ["行政班级", "上课班级名称"], ["行政班级", "上课班级"]);
-      const locCol = findColumn(cols, ["上课地点", "地点"], ["上课地点", "地点"]);
+      const mergeClassCol = findColumn(cols, ["合班信息"], ["合班信息", "合班"]);
+      const timeLocCol = findColumn(cols, ["上课时间地点"], ["上课时间地点"]);
+      const timeDirectCol = findColumn(
+        cols,
+        ["上课时间", "时间", "周次节次", "星期节次"],
+        ["上课时间", "周次节次", "星期节次"],
+      );
+      const locColsPool = timeLocCol ? cols.filter((c) => c !== timeLocCol) : cols;
+      const locCol = findColumn(locColsPool, ["上课地点", "地点"], ["上课地点", "地点"]);
+      const campusCol = findColumn(cols, ["校区"], ["校区"]);
       const teachCol = findColumn(cols, ["授课方式", "教学方式"], ["授课方式", "教学方式"]);
       const noteCol = findColumn(cols, ["备注"], ["备注"]);
       const weeksCol = findColumn(cols, ["周次"], ["周次"]);
       const secCol = findColumn(cols, ["节次"], ["节次"]);
 
-      if (!codeCol && !nameCol) {
+      const hasScheduleSignal = Boolean(
+        creditCol || teacherCol || timeLocCol || timeDirectCol || weeksCol || secCol,
+      );
+      if (!hasScheduleSignal) {
+        // Skip scratch / auxiliary sheets (e.g. Sheet2/Sheet3 without schedule columns)
+        if (!hasMultipleSheets) {
+          this.addIssue(
+            fileKey,
+            sheetName,
+            headerRow,
+            "missing_field",
+            "未识别课表学分/教师/时间字段。",
+            {},
+          );
+        }
+        continue;
+      }
+
+      if (!codeCol && !nameCol && !courseCol) {
         this.addIssue(
           fileKey,
           sheetName,
@@ -653,8 +692,9 @@ class WorkingImporter {
       for (const rec of records) {
         const rowIndex = rec._raw_row_index;
         const rjson = rowToJson(rows[rowIndex - 1] ?? []);
+        const combinedCourseText = courseCol ? rec[courseCol] : "";
         const [code, name] = extractCourseCodeName(
-          nameCol ? rec[nameCol] : "",
+          combinedCourseText || (nameCol ? rec[nameCol] : ""),
           codeCol ? rec[codeCol] : "",
           nameCol ? rec[nameCol] : "",
         );
@@ -681,11 +721,19 @@ class WorkingImporter {
           );
         }
         const catRaw = extractCombinedCategory(rec, catCols);
+        const timeLocRaw = timeLocCol ? cleanText(rec[timeLocCol]) : "";
         const timeRaw = combineTime(rec, cols);
         const teacher = teacherCol ? cleanText(rec[teacherCol]) : "";
-        const className = classCol ? cleanText(rec[classCol]) : "";
-        const adminClass = className || cleanText(rjson["21"] ?? "");
-        const location = locCol ? cleanText(rec[locCol]) : "";
+        const mergeClass = mergeClassCol ? cleanText(rec[mergeClassCol]) : "";
+        const className = (classCol ? cleanText(rec[classCol]) : "") || mergeClass;
+        const adminClass = mergeClass || className || cleanText(rjson["21"] ?? "");
+        let location = locCol ? cleanText(rec[locCol]) : "";
+        if (!location && timeLocRaw) {
+          location = extractLocationsFromTimeLocation(timeLocRaw);
+        }
+        if (!location && campusCol) {
+          location = cleanText(rec[campusCol]);
+        }
         const isOnline = containsOnlineKeyword(
           name,
           catRaw,
@@ -702,6 +750,7 @@ class WorkingImporter {
           category_raw: catRaw,
           teacher,
           class_name: className,
+          admin_class: adminClass,
           time_raw: timeRaw,
           location,
           source: "pre_schedule",

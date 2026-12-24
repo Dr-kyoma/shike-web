@@ -94,17 +94,17 @@ function median(values: number[]): number {
 // ---------------------------------------------------------------------------
 
 describe("Real Public Catalog Search, Filter Options & Latency", () => {
-  it("boots real 6,562-offering catalog, computes filter options, and searches in < 10 ms", async () => {
+  it("boots real full-school 11,887-offering catalog, computes filter options, and searches fast", async () => {
     const { api, store } = createTestEnv();
 
     const { health } = await api.getHealth();
     expect(health.ok).toBe(true);
     expect(health.db_exists).toBe(true);
     expect(health.catalog_ready).toBe(true);
-    expect(health.current_term).toBe(TERM_1);
-    expect(health.catalog_rows).toBeGreaterThan(6000);
+    expect(health.current_term).toBe(TERM_2);
+    expect(health.catalog_rows).toBeGreaterThan(11000);
 
-    // Warm rebuild speed check (real v2.3 public catalog)
+    // Warm rebuild speed check (real full-school 3-term public catalog)
     const rebuildSamples: number[] = [];
     let rebuild = await api.rebuildIndex();
     for (let i = 0; i < 5; i += 1) {
@@ -112,10 +112,10 @@ describe("Real Public Catalog Search, Filter Options & Latency", () => {
       rebuildSamples.push(rebuild.data.rebuild_ms);
     }
     expect(rebuild.ok).toBe(true);
-    expect(rebuild.data.offerings_indexed).toBeGreaterThanOrEqual(6400);
+    expect(rebuild.data.offerings_indexed).toBeGreaterThanOrEqual(11000);
     expect(rebuild.data.offerings_indexed).toBeLessThanOrEqual(realCatalog.offerings.length);
     expect(rebuild.data.distinct_courses).toBe(realCatalog.stats.courses_count);
-    const rebuildBudgetMs = process.env.CI ? 150 : 60;
+    const rebuildBudgetMs = process.env.CI ? 350 : 180;
     expect(median(rebuildSamples)).toBeLessThan(rebuildBudgetMs);
 
     const termsRes = await api.getTerms();
@@ -130,12 +130,12 @@ describe("Real Public Catalog Search, Filter Options & Latency", () => {
     expect(filterOpts.data.category_norm).toContain("必修");
     expect(filterOpts.data.category_norm).toContain("美育选修课");
     expect(filterOpts.data.offering_term).toHaveLength(3);
-    expect(filterOpts.data.admin_class.length).toBeGreaterThan(100);
+    expect(filterOpts.data.admin_class.length).toBeGreaterThan(500);
 
     const statsRes = await api.getStats();
     expect(statsRes.data.tables.offerings).toBe(realCatalog.offerings.length);
     expect(statsRes.data.tables.courses).toBe(realCatalog.stats.courses_count);
-    expect(statsRes.data.current_term_offerings).toBeGreaterThan(1500);
+    expect(statsRes.data.current_term_offerings).toBeGreaterThan(6000);
 
     // Warm up JIT once, then measure median search latency across 15 queries
     await api.searchCourses({ page: 1, page_size: 50 });
@@ -191,18 +191,18 @@ describe("Real Public Catalog Search, Filter Options & Latency", () => {
     });
     expect(byTimeAsc.rows.length).toBe(20);
 
-    // Term switch updates is_offered_this_term cleanly
-    const sw = await api.setCurrentTerm(TERM_2);
-    expect(sw.current_term).toBe(TERM_2);
+    // Term switch (TERM_2 -> TERM_1) updates is_offered_this_term cleanly
+    const sw = await api.setCurrentTerm(TERM_1);
+    expect(sw.current_term).toBe(TERM_1);
     expect(typeof sw.rebuild_ms).toBe("number");
-    const t2Search = await api.searchCourses({
+    const t1Search = await api.searchCourses({
       is_offered_this_term: true,
-      offering_term: [TERM_2],
+      offering_term: [TERM_1],
       page: 1,
       page_size: 10,
     });
-    expect(t2Search.total).toBeGreaterThan(500);
-    expect(t2Search.rows.every((r) => r.offering_term === TERM_2 && r.is_offered_this_term === 1)).toBe(
+    expect(t1Search.total).toBeGreaterThan(4000);
+    expect(t1Search.rows.every((r) => r.offering_term === TERM_1 && r.is_offered_this_term === 1)).toBe(
       true,
     );
 
@@ -238,7 +238,7 @@ describe("Conflict Detection, Hiding, Timetable & Local ICS Export", () => {
     });
     expect(withConflicts.stats.conflict_rows).toBeGreaterThan(0);
     expect(withConflicts.stats.hidden_conflict_rows).toBe(0);
-    const conflictBudgetMs = process.env.CI ? 40 : 15;
+    const conflictBudgetMs = process.env.CI ? 60 : 25;
     expect(withConflicts.query_ms).toBeLessThan(conflictBudgetMs);
 
     // Search with hide_conflicts=true
@@ -598,7 +598,8 @@ describe("3-Tier Graduation, Completed CRUD, Multi-Term Committed & Detail", () 
   it("handles cross-term committed badges, course detail, and cross-term archiving", async () => {
     const { api, store } = createTestEnv();
 
-    // Pick a real offering with a non-empty course_code from Term 1
+    // Start on Term 1, then pick a real offering with a non-empty course_code from Term 1
+    await api.setCurrentTerm(TERM_1);
     const sample = await api.searchCourses({
       is_offered_this_term: true,
       offering_term: [TERM_1],
@@ -1072,7 +1073,7 @@ describe("v2.3 Per-Offering Categories, Dual-Affiliation, Graduation & Multi-Col
       offering_term: [TERM_2],
       category_norm: ["学科开放选修课"],
       page: 1,
-      page_size: 100,
+      page_size: 500,
     });
     expect(resp.ok).toBe(true);
     expect(resp.total).toBeGreaterThanOrEqual(35);
@@ -1392,6 +1393,161 @@ describe("v2.3 Per-Offering Categories, Dual-Affiliation, Graduation & Multi-Col
     expect(sC).toHaveLength(1);
     expect(sC[0].category_raw).toBe("2024专业教育课/专业必修课/必修课");
     expect(sC[0].category_norm).toBe("必修");
+
+    store.getStorage().close();
+  });
+
+  it("imports full-school 附件4-style multi-segment 上课时间地点 .xlsx with mixed (单)/(双) weeks and skips scratch sheets", async () => {
+    const { api, store } = createTestEnv();
+    const XLSX = await import("xlsx");
+    const wb = XLSX.utils.book_new();
+
+    const mainSheet = XLSX.utils.aoa_to_sheet([
+      [
+        "课程",
+        "学分",
+        "课程类别一",
+        "课程类别二",
+        "授课方式",
+        "上课班级名称",
+        "任课教师",
+        "合班信息",
+        "上课时间地点",
+        "校区",
+      ],
+      [
+        "[99880011]商业数据分析实务",
+        2.0,
+        "选修课",
+        "2024专业教育课/学科开放课",
+        "线下",
+        "数分01班",
+        "陈教授",
+        "会计2401;会计2402",
+        "1-16周(单) 五[3-5] 麦一教1412(60),1-16周(双) 五[3-5] 数字经济实训大楼S306(48)",
+        "麦庐园",
+      ],
+      [
+        "[99880022]宏观经济建模",
+        3.0,
+        "选修课",
+        "2024专业教育课/专业方向课",
+        "线下",
+        "建模01班",
+        "周教授",
+        "经济2401",
+        "1-16周 一[8-9] 麦三教3113(70),1-16周 四[3-4] 麦三教3113(70),1-16周(双) 四[6-7] 麦三教3113(70)",
+        "麦庐园",
+      ],
+      [
+        "[99880033]创新实践研讨",
+        1.0,
+        "选修课",
+        "2024专业教育课/学科开放课",
+        "线下",
+        "研讨01班",
+        "吴老师",
+        "管科2401",
+        "2-9周 []",
+        "蛟桥园",
+      ],
+      [
+        "[99880044]尔雅数字素养",
+        2.0,
+        "选修课",
+        "美育选修课",
+        "线上",
+        "网课01班",
+        "在线团队",
+        "",
+        "",
+        "线上",
+      ],
+    ]);
+    // Scratch sheet without schedule/credit/teacher/time columns (like Sheet2/Sheet3 in 附件4)
+    const scratchSheet = XLSX.utils.aoa_to_sheet([
+      ["备注说明", "编号"],
+      ["仅用于院系核对草稿", "001"],
+    ]);
+    XLSX.utils.book_append_sheet(wb, mainSheet, "Sheet1");
+    XLSX.utils.book_append_sheet(wb, scratchSheet, "Sheet2");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer | Uint8Array;
+    const annexFile = makeMockFile(
+      "附件4_full_school_test.xlsx",
+      out instanceof Uint8Array ? out : new Uint8Array(out),
+    );
+
+    const newTerm = "2028-2029学年第二学期";
+    const imp = await api.importPublicTerm({
+      term: newTerm,
+      overwrite: false,
+      pre_schedule: annexFile as unknown as File,
+    });
+    expect(imp.ok).toBe(true);
+    // Exactly 4 offerings from Sheet1 (Sheet2 scratch sheet cleanly skipped!)
+    expect(imp.data.counts?.offerings).toBe(realCatalog.offerings.length + 4);
+
+    // 1) Mixed (单)/(双) weeks on 99880011 -> 2 independent slots + deduplicated rooms without capacity suffix
+    const r1 = (
+      await api.searchCourses({ offering_term: [newTerm], course_code: "99880011", page_size: 10 })
+    ).rows;
+    expect(r1).toHaveLength(1);
+    expect(r1[0].course_name).toBe("商业数据分析实务");
+    expect(r1[0].category_norm).toBe("学科开放选修课");
+    expect(r1[0].admin_class).toBe("会计2401;会计2402");
+    expect(r1[0].location).toBe("麦一教1412 / 数字经济实训大楼S306");
+    expect(r1[0].slots).toHaveLength(2);
+
+    const d1 = await api.getCourseDetail("99880011");
+    const t1 = d1.data.offering_times.filter((t) => t.parse_status === "parsed");
+    expect(t1).toHaveLength(2);
+    expect(t1.map((t) => t.week_type)).toEqual(["odd", "even"]);
+
+    // 2) 3-segment offering on 99880022 -> 3 independent slots, room deduplicated to 麦三教3113
+    const r2 = (
+      await api.searchCourses({ offering_term: [newTerm], course_code: "99880022", page_size: 10 })
+    ).rows;
+    expect(r2).toHaveLength(1);
+    expect(r2[0].location).toBe("麦三教3113");
+    expect(r2[0].slots).toHaveLength(3);
+
+    // Verify odd-week candidate on Thu 6-7 does NOT falsely conflict with Thu 6-7 even-week slot of 99880022!
+    const oddCheck = await api.checkCourseConflicts({
+      selected_courses: [r2[0]],
+      candidate_courses: [
+        {
+          manual_course: 1,
+          manual_id: "thu_odd_ok",
+          course_name: "周四单周无冲突课",
+          time_raw: "1-16周(单) 四[6-7]",
+        },
+        {
+          manual_course: 1,
+          manual_id: "thu_even_clash",
+          course_name: "周四双周冲突课",
+          time_raw: "1-16周(双) 四[6-7]",
+        },
+      ],
+    });
+    expect(oddCheck.data.statuses[0].has_conflict).toBe(false);
+    expect(oddCheck.data.statuses[1].has_conflict).toBe(true);
+
+    // 3) Empty bracket `2-9周 []` -> campus fallback `蛟桥园`, parse_failed, no crash
+    const r3 = (
+      await api.searchCourses({ offering_term: [newTerm], course_code: "99880033", page_size: 10 })
+    ).rows;
+    expect(r3).toHaveLength(1);
+    expect(r3[0].location).toBe("蛟桥园");
+    expect(r3[0].has_time_info).toBe(0);
+    const d3 = await api.getCourseDetail("99880033");
+    expect(d3.data.offering_times[0].parse_status).toBe("parse_failed");
+
+    // 4) Online course -> is_online = 1
+    const r4 = (
+      await api.searchCourses({ offering_term: [newTerm], course_code: "99880044", page_size: 10 })
+    ).rows;
+    expect(r4).toHaveLength(1);
+    expect(r4[0].is_online).toBe(1);
 
     store.getStorage().close();
   });

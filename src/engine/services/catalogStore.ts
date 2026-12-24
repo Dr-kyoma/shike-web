@@ -181,6 +181,16 @@ export class CatalogStore {
       this.personal = persisted.personal;
       this.publicOverlay = persisted.publicOverlay;
 
+      const hadCachedCatalog = persisted.cachedCatalog !== null;
+      const isFreshPersonal =
+        this.personal.completed_courses.length === 0 &&
+        this.personal.completed_course_overrides.length === 0 &&
+        this.personal.curriculum_plan.length === 0 &&
+        this.personal.graduation_requirements.length === 0 &&
+        this.personal.graduation_adjustments.length === 0 &&
+        this.personal.committed_courses.length === 0 &&
+        this.personal.import_status === null;
+
       if (this.baseCatalog === null) {
         if (persisted.cachedCatalog) {
           this.baseCatalog = persisted.cachedCatalog;
@@ -195,7 +205,10 @@ export class CatalogStore {
         await this.storage.saveCachedCatalog(this.baseCatalog);
       }
 
-      if (!this.personal.current_term && this.baseCatalog?.default_term) {
+      if (
+        this.baseCatalog?.default_term &&
+        (!this.personal.current_term || (!hadCachedCatalog && isFreshPersonal))
+      ) {
         this.personal = {
           ...this.personal,
           current_term: this.baseCatalog.default_term,
@@ -360,8 +373,21 @@ export class CatalogStore {
         rebuild_ms: 0,
       };
     }
+    const prevDefaultTerm = this.baseCatalog?.default_term ?? "";
     this.baseCatalog = fetched;
     await this.storage.saveCachedCatalog(fetched);
+    if (
+      fetched.default_term &&
+      (!this.personal.current_term || this.personal.current_term === prevDefaultTerm) &&
+      this.personal.current_term !== fetched.default_term
+    ) {
+      this.personal = {
+        ...this.personal,
+        current_term: fetched.default_term,
+        updated_at: new Date().toISOString(),
+      };
+      await this.storage.savePersonalState(this.personal);
+    }
     this.updateInfo = null;
     const res = this.rebuildInMemory();
     this.emit({ type: "catalog_updated", snapshot: this.snapshot });

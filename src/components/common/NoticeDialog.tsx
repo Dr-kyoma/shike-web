@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { BookOpen, CheckCircle2, Clock, ExternalLink } from "lucide-react";
+import { BookOpen, CheckCircle2, Clock, ExternalLink, ShieldCheck } from "lucide-react";
 import { STORAGE_KEYS } from "@/utils/constants";
 import { safeLinkHref } from "@/utils/course";
 import { Button } from "./Button";
@@ -31,7 +31,7 @@ export interface NoticeConfig {
 }
 
 const FALLBACK_NOTICE: NoticeConfig = {
-  title: "使用须知与隐私说明",
+  title: "使用须知与免责声明",
   subtitle: "拾课 Web 为纯浏览器本地运行工具，所有个人成绩与选课方案均仅保存在当前设备本地。",
   sections: [
     {
@@ -42,10 +42,19 @@ const FALLBACK_NOTICE: NoticeConfig = {
       ],
     },
     {
-      title: "二、纯本地隐私保护（零云端上传）",
+      title: "二、数据本地存储与公开透明说明",
+      class_name: "privacy-note",
       paragraphs: [
-        "本应用在您的浏览器内离线运行，不设任何后端数据库，不会上传您的成绩单、培养方案、已修记录或选课方案。",
-        "您的所有个人数据保存在当前浏览器的 IndexedDB 与 localStorage 中；换设备或清理浏览器前，请前往「数据管理」一键导出个人快照 (.json) 留存备份。",
+        "本手机/网页版为 100% 纯静态前端应用（无后端服务器、无云端数据库）；你导入的个人成绩单、培养方案、毕业学分要求、正式选定与选课方案全部在你的手机或电脑浏览器本地解析并保存（IndexedDB / localStorage），不会向任何服务器上传任何个人数据，不同设备与不同用户间数据完全隔离。",
+        {
+          text: "源码与预置公共数据完全公开可查：本项目全部代码、预置全校公共课表及零隐私审计脚本均托管在 GitHub 公开仓库 ",
+          link: {
+            label: "https://github.com/Dr-kyoma/shike-web",
+            href: "https://github.com/Dr-kyoma/shike-web",
+          },
+          suffix: "，欢迎随时公开核查。",
+        },
+        "温馨提示：清理浏览器站点数据或更换设备会清空本地数据，建议在「数据管理」中随时导出全量个人快照 (.json) 留存备份。",
       ],
     },
   ],
@@ -265,18 +274,26 @@ export function NoticeDialog({
 
         {(notice.sections || []).map((section, idx) => {
           const isAuthorNote = section.class_name === "author-note";
+          const isPrivacyNote =
+            section.class_name === "privacy-note" ||
+            section.class_name === "transparency-note";
           return (
             <section
               key={idx}
               className={
                 isAuthorNote
                   ? "rounded-xl border border-accent-border bg-accent-soft/60 p-4 space-y-2"
-                  : "space-y-2"
+                  : isPrivacyNote
+                    ? "rounded-xl border border-success-border bg-success-soft/45 p-4 space-y-2"
+                    : "space-y-2"
               }
             >
               {section.title && (
                 <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                   {isAuthorNote && <BookOpen className="h-4 w-4 text-accent" aria-hidden="true" />}
+                  {isPrivacyNote && (
+                    <ShieldCheck className="h-4 w-4 text-success-text shrink-0" aria-hidden="true" />
+                  )}
                   {section.title}
                 </h2>
               )}
@@ -298,11 +315,11 @@ export function NoticeDialog({
                         <a
                           href={href}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-medium text-accent-text underline underline-offset-2 hover:opacity-80"
                         >
                           {paragraph.link.label || href}
-                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                         </a>
                       )}
                       {paragraph.suffix || ""}
