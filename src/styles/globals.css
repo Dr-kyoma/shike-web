@@ -1,0 +1,395 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-subtle: var(--bg-subtle);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-sidebar: var(--bg-sidebar);
+
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-tertiary: var(--text-tertiary);
+  --color-ink-muted: var(--text-muted);
+  --color-ink-inverse: var(--text-inverse);
+
+  --color-line: var(--border-subtle);
+  --color-line-default: var(--border-default);
+  --color-line-strong: var(--border-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+  --color-accent-text: var(--accent-text);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+  --color-success-text: var(--success-text);
+
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-border: var(--warning-border);
+  --color-warning-text: var(--warning-text);
+
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-danger-text: var(--danger-text);
+
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-border: var(--info-border);
+  --color-info-text: var(--info-text);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: calc(var(--topbar-height) + var(--safe-top) + 8px);
+    scroll-padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 12px);
+  }
+
+  body {
+    margin: 0;
+    min-block-size: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  img,
+  video {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  /* High-contrast keyboard focus ring */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Tabular numerals for numbers, credits, periods, latency */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft-hover);
+    color: var(--text-primary);
+  }
+}
+
+/* Touch-friendly minimum hit area on coarse pointers (WCAG 2.5.5) */
+@media (pointer: coarse) {
+  .touch-target {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+
+  :where(
+      input:not([type="checkbox"], [type="radio"]),
+      select,
+      .mobile-touch-btn
+    ) {
+    min-block-size: 44px;
+  }
+}
+
+/* Mobile bottom navigation safe-area padding & scroll clearance */
+.mobile-bottom-nav {
+  padding-bottom: max(0.35rem, var(--safe-bottom));
+  padding-left: max(0.25rem, var(--safe-left));
+  padding-right: max(0.25rem, var(--safe-right));
+}
+
+.mobile-safe-top {
+  padding-top: var(--safe-top);
+}
+
+.mobile-main-scroll {
+  scroll-padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 16px);
+}
+
+@media (max-width: 1023.98px) {
+  .mobile-main-inner {
+    padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 1.25rem);
+  }
+}
+
+/* Single-row horizontally scrollable chip/tab strip with snap */
+.chip-scroller {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: inline proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.chip-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.chip-scroller > * {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+/* Legacy WebKit scrollbar fallback gated cleanly */
+@supports not (scrollbar-color: auto) {
+  .custom-scroll {
+    scrollbar-width: auto;
+  }
+  .custom-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .custom-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .custom-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* Visually hidden utility (accessible, focus-capable for skip links) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link {
+  position: fixed;
+  inset-block-start: calc(10px + var(--safe-top));
+  inset-inline-start: 10px;
+  z-index: 9999;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-md);
+}
+
+/* ==========================================================================
+   Native <dialog> Top-Layer Styling & Smooth Animations
+   Follows Modern Web Guidance: overscroll-behavior, @starting-style,
+   allow-discrete, prefers-reduced-motion, and data-closing fallback.
+   ========================================================================== */
+
+dialog.planner-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-overlay);
+  max-inline-size: min(94vw, 640px);
+  max-block-size: min(88dvh, 780px);
+  inline-size: 100%;
+  overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+dialog.planner-dialog.planner-dialog-sm {
+  max-inline-size: min(94vw, 440px);
+}
+
+dialog.planner-dialog.planner-dialog-lg {
+  max-inline-size: min(96vw, 760px);
+}
+
+dialog.planner-dialog.planner-dialog-palette {
+  margin-block-start: min(12vh, 96px);
+  margin-block-end: auto;
+  max-inline-size: min(94vw, 580px);
+}
+
+dialog.planner-dialog.planner-dialog-sheet {
+  margin: auto auto 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: 0;
+  max-inline-size: 100vw;
+  max-block-size: min(86dvh, 680px);
+  padding-bottom: var(--safe-bottom);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.planner-dialog {
+    transform: translateY(8px) scale(0.97);
+  }
+  dialog.planner-dialog.planner-dialog-sheet {
+    transform: translateY(24px);
+  }
+}
+
+dialog.planner-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.planner-dialog[open]:where(:not([data-closing])) {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+}
+
+dialog.planner-dialog.planner-dialog-sheet[open]:where(:not([data-closing])) {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0);
+
+    @starting-style {
+      transform: translateY(24px);
+    }
+  }
+}
+
+dialog.planner-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+dialog.planner-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(4px);
+
+  @starting-style {
+    background-color: rgba(15, 23, 42, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+:root[data-theme="dark"] dialog.planner-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(2, 6, 23, 0.68);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.planner-dialog,
+  dialog.planner-dialog::backdrop {
+    transition-duration: 80ms;
+  }
+}
+
+/* Glass surface utility */
+.glass-surface {
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(12px);
+}
+
+/* Shimmer skeleton */
+@keyframes planner-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 25%,
+    var(--bg-hover) 50%,
+    var(--bg-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: planner-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+  }
+}
+
+/* Print styles for timetable PNG / Print export */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

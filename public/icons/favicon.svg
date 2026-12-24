@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="shike-bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#4338ca"/>
+    </linearGradient>
+    <linearGradient id="shike-badge" x1="300" y1="292" x2="440" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded squircle background -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#shike-bg)"/>
+  <!-- Subtle top sheen -->
+  <rect x="24" y="24" width="464" height="232" rx="112" fill="#ffffff" fill-opacity="0.08"/>
+  <!-- Open book left page -->
+  <path d="M116 164C116 146.327 130.327 132 148 132H214C237.196 132 256 150.804 256 174V352C256 336.536 243.464 324 228 324H148C130.327 324 116 309.673 116 292V164Z" fill="#ffffff" fill-opacity="0.96"/>
+  <!-- Open book right page -->
+  <path d="M396 164C396 146.327 381.673 132 364 132H298C274.804 132 256 150.804 256 174V352C256 336.536 268.536 324 284 324H364C381.673 324 396 309.673 396 292V164Z" fill="#eef2ff"/>
+  <!-- Book spine divider -->
+  <rect x="252" y="160" width="8" height="192" rx="4" fill="#c7d2fe"/>
+  <!-- Minimal schedule lines on left page -->
+  <rect x="148" y="182" width="76" height="16" rx="8" fill="#6366f1"/>
+  <rect x="148" y="218" width="60" height="14" rx="7" fill="#a5b4fc"/>
+  <rect x="148" y="252" width="72" height="14" rx="7" fill="#c7d2fe"/>
+  <!-- Minimal schedule lines on right page -->
+  <rect x="288" y="182" width="76" height="16" rx="8" fill="#818cf8"/>
+  <rect x="288" y="218" width="54" height="14" rx="7" fill="#a5b4fc"/>
+  <!-- Emerald verified check badge -->
+  <circle cx="364" cy="348" r="68" fill="url(#shike-badge)" stroke="#4338ca" stroke-width="14"/>
+  <path d="M333 349L354 370L397 325" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,32 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+*.log
+
+# Databases & local backups (privacy-critical)
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite*
+backups/
+uploads/
+output/
+
+# Personal spreadsheets & exported files
+*.xls
+*.xlsx
+*.csv
+
+# Python caches (for scripts/)
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Environment & OS files
+.env
+.env.*
+*.local
+.DS_Store
+Thumbs.db

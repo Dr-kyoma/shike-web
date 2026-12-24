@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f8fafc" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="拾课" />
+    <meta
+      name="description"
+      content="拾课 Web · 纯浏览器本地运行的高校选课、周课表、毕业学分核对与重修辅助工作台，手机电脑均可离线使用，个人数据零上传。"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <title>拾课 · 手机选课助手</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("course_planner_theme_v1");
+          var csMeta = document.querySelector('meta[name="color-scheme"]');
+          var tcMeta = document.querySelector('meta[name="theme-color"]');
+          var prefersDark =
+            window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var effective =
+            saved === "light" || saved === "dark" ? saved : prefersDark ? "dark" : "light";
+          if (csMeta) {
+            csMeta.setAttribute("content", saved === "light" || saved === "dark" ? saved : "light dark");
+          }
+          if (tcMeta) {
+            tcMeta.setAttribute("content", effective === "dark" ? "#0b0e14" : "#f8fafc");
+          }
+          document.documentElement.setAttribute("data-theme", effective);
+          document.documentElement.classList.toggle("dark", effective === "dark");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
