@@ -9,6 +9,7 @@ const EMPTY_BRACKET_RE = /\[\s*\]/;
 const SEGMENT_START_HINT_RE = /\d+\s*(?:-\s*\d+)?\s*周|\[\s*\]/;
 const SEGMENT_SPLIT_RE = /[,，;；\n]+/;
 const CAPACITY_SUFFIX_RE = /\s*[（(]\s*\d+\s*[）)]\s*$/;
+const UNSCHEDULED_SEG_RE = /^\s*\d+(?:\s*[-,，、]\s*\d+)*\s*周(?:\s*[（(][单双][）)])?\s*\[\s*\]\s*$/;
 const STRIP_BRACKETS_RE = /\[[^\]]*\]/g;
 const STRIP_PERIODS_RE = /第?\s*\d+(?:\s*[-,，、]\s*\d+)*\s*节/g;
 const STRIP_WEEKDAY_RE = /(?:星期|周)[一二三四五六日天]|星期[1-7]/g;
@@ -103,6 +104,13 @@ export function extractTimeOnlyFromTimeLocation(raw: string): string {
     }
   }
   return parts.join(", ");
+}
+
+export function isUnscheduledPlaceholder(raw: unknown): boolean {
+  const cleaned = cleanText(raw);
+  if (!cleaned || !EMPTY_BRACKET_RE.test(cleaned)) return false;
+  const segments = splitTimeSegments(cleaned);
+  return segments.length > 0 && segments.every((seg) => UNSCHEDULED_SEG_RE.test(seg));
 }
 
 export function combineTime(

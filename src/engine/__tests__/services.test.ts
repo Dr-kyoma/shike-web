@@ -1551,4 +1551,138 @@ describe("v2.3 Per-Offering Categories, Dual-Affiliation, Graduation & Multi-Col
 
     store.getStorage().close();
   });
+
+  it("imports exact 16-column 262 v4 schedule without misreading capacity/department columns or wiping data on 0-row files", async () => {
+    const { api, store } = createTestEnv();
+    const XLSX = await import("xlsx");
+    const wb = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      [
+        "承担单位",
+        "课程",
+        "学分",
+        "总学时",
+        "课程类别一",
+        "课程类别二",
+        "授课方式",
+        "上课班号",
+        "上课班级名称",
+        "任课教师部门【主讲教师】",
+        "任课教师",
+        "合班信息",
+        "选课人数",
+        "上课地点最小容量",
+        "上课时间地点",
+        "校区",
+      ],
+      [
+        "外国语学院",
+        "[0004604922]基础英语2",
+        "6.0",
+        "96",
+        "必修课",
+        "通识课程/模块三:语言与文化沟通",
+        "理论",
+        "001",
+        "",
+        "外国语学院",
+        "张善军",
+        "预科261",
+        "46",
+        "108",
+        "1-16周 一[6-8] 麦一教1108(108),1-16周 二[3-5] 麦一教1108(108)",
+        "麦庐园校区",
+      ],
+      [
+        "会计学院",
+        "[1004099981]劳育II",
+        "1.0",
+        "16",
+        "必修课",
+        "2024实践教育课/劳动教育",
+        "理论",
+        "001",
+        "",
+        "会计学院",
+        "李喆歆",
+        "会计学241",
+        "30",
+        "",
+        "6-13周 []",
+        "蛟桥园校区",
+      ],
+      [
+        "会计学院",
+        "[1004099981]劳育II",
+        "1.0",
+        "16",
+        "必修课",
+        "2024实践教育课/劳动教育",
+        "理论",
+        "002",
+        "",
+        "会计学院",
+        "李喆歆",
+        "会计学242",
+        "30",
+        "",
+        "6-13周 []",
+        "蛟桥园校区",
+      ],
+    ]);
+    XLSX.utils.book_append_sheet(wb, sheet, "Sheet1");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer | Uint8Array;
+    const v4File = makeMockFile(
+      "262_v4_16col.xlsx",
+      out instanceof Uint8Array ? out : new Uint8Array(out),
+    );
+
+    const v4Term = "2029-2030学年第二学期";
+    const imp = await api.importPublicTerm({
+      term: v4Term,
+      overwrite: false,
+      pre_schedule: v4File as unknown as File,
+    });
+    expect(imp.ok).toBe(true);
+
+    const eng = (
+      await api.searchCourses({ offering_term: [v4Term], course_code: "0004604922", page_size: 10 })
+    ).rows;
+    expect(eng).toHaveLength(1);
+    expect(eng[0].teacher).toBe("张善军");
+    expect(eng[0].location).toBe("麦一教1108");
+    expect(eng[0].admin_class).toBe("预科261");
+    expect(eng[0].slots).toHaveLength(2);
+
+    const labor = (
+      await api.searchCourses({ offering_term: [v4Term], course_code: "1004099981", page_size: 10 })
+    ).rows;
+    expect(labor).toHaveLength(2);
+    expect(labor.every((r) => r.location === "蛟桥园校区")).toBe(true);
+
+    const badWb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      badWb,
+      XLSX.utils.aoa_to_sheet([
+        ["无关列A", "无关列B"],
+        ["值1", "值2"],
+      ]),
+      "Sheet1",
+    );
+    const badOut = XLSX.write(badWb, { type: "array", bookType: "xlsx" }) as ArrayBuffer | Uint8Array;
+    const badFile = makeMockFile(
+      "bad_headers.xlsx",
+      badOut instanceof Uint8Array ? badOut : new Uint8Array(badOut),
+    );
+    await expect(
+      api.importPublicTerm({ term: v4Term, overwrite: true, pre_schedule: badFile as unknown as File }),
+    ).rejects.toThrow();
+
+    const engStillThere = (
+      await api.searchCourses({ offering_term: [v4Term], course_code: "0004604922", page_size: 10 })
+    ).rows;
+    expect(engStillThere).toHaveLength(1);
+
+    store.getStorage().close();
+  });
 });

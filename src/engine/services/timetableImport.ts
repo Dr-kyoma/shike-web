@@ -1,5 +1,11 @@
 import type { ImportedTimetableCourse, TimetableImportResponse } from "@/api/types";
-import { cleanText, selectionKey, tableFromRows } from "../domain";
+import {
+  cleanText,
+  extractLocationsFromTimeLocation,
+  extractTimeOnlyFromTimeLocation,
+  selectionKey,
+  tableFromRows,
+} from "../domain";
 import { ApiError } from "./apiError";
 import {
   type CatalogRow,
@@ -44,10 +50,15 @@ function normalizeImportName(value: unknown): string {
     .trim();
 }
 
-function rowLookup(row: Record<string, string | number>, keywords: readonly string[]): string {
+function rowLookup(
+  row: Record<string, string | number>,
+  keywords: readonly string[],
+  exclude: readonly string[] = [],
+): string {
   for (const [key, value] of Object.entries(row)) {
     if (key === "_raw_row_index") continue;
     const keyText = cleanText(key);
+    if (exclude.length > 0 && exclude.some((ex) => keyText.includes(ex))) continue;
     if (keywords.some((kw) => keyText.includes(kw))) {
       const val = cleanText(value);
       if (val) return val;
@@ -84,13 +95,25 @@ function extractImportCourse(
   }
   name = name.replace(STRIP_BRACKET_RE, "").trim();
 
+  const timeLoc = rowLookup(row, ["上课时间地点", "时间地点"]);
+  const timeRaw = timeLoc
+    ? extractTimeOnlyFromTimeLocation(timeLoc)
+    : rowLookup(row, ["上课时间", "时间", "周次", "节次", "星期"], ["地点"]);
+  let location = rowLookup(row, ["上课地点", "地点", "教室"], ["时间地点", "容量", "人数", "数量"]);
+  if (!location && timeLoc) {
+    location = extractLocationsFromTimeLocation(timeLoc);
+  }
+  if (!location) {
+    location = rowLookup(row, ["校区", "学区"]);
+  }
+
   return {
     course_code: code,
     course_name: name,
-    teacher: rowLookup(row, ["教师", "任课"]),
-    admin_class: rowLookup(row, ["行政班", "班级"]),
-    time_raw: rowLookup(row, ["上课时间", "时间", "周次", "节次", "星期"]),
-    location: rowLookup(row, ["地点", "校区", "学区", "教室"]),
+    teacher: rowLookup(row, ["任课教师", "教师", "任课"], ["部门", "学院", "单位", "工号"]),
+    admin_class: rowLookup(row, ["合班信息", "行政班", "班级构成", "班级"]),
+    time_raw: timeRaw,
+    location,
     source: "timetable_import",
     sheet_name: sheetName,
     row_index: rowIndex,

@@ -104,6 +104,7 @@ function dupKey(params: {
   teacher: string;
   class_name: string;
   admin_class?: string;
+  ban_no?: string;
   time_raw: string;
   location: string;
   source: string;
@@ -117,8 +118,8 @@ function dupKey(params: {
     cleanText(params.category_raw),
     cleanText(params.teacher),
     cleanText(params.class_name),
-    cleanText(params.row_json["21"] ?? "") || cleanText(params.admin_class ?? ""),
-    cleanText(params.row_json["12"] ?? ""),
+    cleanText(params.admin_class ?? "") || cleanText(params.row_json["21"] ?? ""),
+    cleanText(params.ban_no ?? "") || cleanText(params.row_json["12"] ?? ""),
     cleanText(params.time_raw),
     cleanText(params.location),
     cleanText(params.source),
@@ -378,6 +379,11 @@ class WorkingImporter {
       }
     }
 
+    const beforeCompleted = this.personal.completed_courses.length;
+    const beforeCurriculum = this.personal.curriculum_plan.length;
+    const beforeGrad = this.personal.graduation_requirements.length;
+    const beforeOfferings = this.overlay.user_offerings.length;
+
     try {
       if (fileKey === "completed_courses") {
         this.importCompleted(fileKey, validSheets);
@@ -389,6 +395,21 @@ class WorkingImporter {
         this.importPreSchedule(fileKey, validSheets);
       } else if (fileKey === "general_education") {
         this.importGeneralEd(fileKey, validSheets);
+      }
+      const added =
+        fileKey === "completed_courses"
+          ? this.personal.completed_courses.length - beforeCompleted
+          : fileKey === "curriculum_plan"
+            ? this.personal.curriculum_plan.length - beforeCurriculum
+            : fileKey === "graduation_requirements"
+              ? this.personal.graduation_requirements.length - beforeGrad
+              : this.overlay.user_offerings.length - beforeOfferings;
+      if (added === 0) {
+        throw new ApiError(
+          `文件 ${file.name} 未识别到任何有效记录，已取消本次导入以保护现有数据，请检查表头列名与文件类型是否匹配。`,
+          400,
+          "VALIDATION_ERROR",
+        );
       }
     } catch (err) {
       const msg = `标准化导入失败：${err instanceof Error ? err.message : String(err)}`;
@@ -642,17 +663,32 @@ class WorkingImporter {
         cols,
         ["主讲教师姓名", "任课教师", "教师"],
         ["教师姓名", "任课教师", "教师"],
+        ["部门", "学院", "单位", "工号"],
       );
-      const classCol = findColumn(cols, ["行政班级", "上课班级名称"], ["行政班级", "上课班级"]);
-      const mergeClassCol = findColumn(cols, ["合班信息"], ["合班信息", "合班"]);
-      const timeLocCol = findColumn(cols, ["上课时间地点"], ["上课时间地点"]);
+      const classCol = findColumn(cols, ["上课班级名称", "班级名称"], ["上课班级名称"]);
+      const mergeClassCol = findColumn(
+        cols,
+        ["行政班级", "合班信息", "上课班级构成"],
+        ["行政班级", "合班信息", "班级构成"],
+      );
+      const banCol = findColumn(
+        cols,
+        ["上课班号", "上课班级代码", "教学班号", "班号"],
+        ["上课班号", "班级代码", "班号"],
+      );
+      const timeLocCol = findColumn(cols, ["上课时间地点"], ["时间地点"]);
       const timeDirectCol = findColumn(
         cols,
         ["上课时间", "时间", "周次节次", "星期节次"],
         ["上课时间", "周次节次", "星期节次"],
+        ["地点"],
       );
-      const locColsPool = timeLocCol ? cols.filter((c) => c !== timeLocCol) : cols;
-      const locCol = findColumn(locColsPool, ["上课地点", "地点"], ["上课地点", "地点"]);
+      const locCol = findColumn(
+        cols,
+        ["上课地点", "地点"],
+        ["上课地点", "地点"],
+        ["时间地点", "容量", "人数", "数量"],
+      );
       const campusCol = findColumn(cols, ["校区"], ["校区"]);
       const teachCol = findColumn(cols, ["授课方式", "教学方式"], ["授课方式", "教学方式"]);
       const noteCol = findColumn(cols, ["备注"], ["备注"]);
@@ -660,7 +696,7 @@ class WorkingImporter {
       const secCol = findColumn(cols, ["节次"], ["节次"]);
 
       const hasScheduleSignal = Boolean(
-        creditCol || teacherCol || timeLocCol || timeDirectCol || weeksCol || secCol,
+        creditCol || timeLocCol || timeDirectCol || weeksCol || secCol,
       );
       if (!hasScheduleSignal) {
         // Skip scratch / auxiliary sheets (e.g. Sheet2/Sheet3 without schedule columns)
@@ -724,9 +760,11 @@ class WorkingImporter {
         const timeLocRaw = timeLocCol ? cleanText(rec[timeLocCol]) : "";
         const timeRaw = combineTime(rec, cols);
         const teacher = teacherCol ? cleanText(rec[teacherCol]) : "";
+        const rawClassName = classCol ? cleanText(rec[classCol]) : "";
         const mergeClass = mergeClassCol ? cleanText(rec[mergeClassCol]) : "";
-        const className = (classCol ? cleanText(rec[classCol]) : "") || mergeClass;
-        const adminClass = mergeClass || className || cleanText(rjson["21"] ?? "");
+        const banNo = banCol ? cleanText(rec[banCol]) : "";
+        const className = rawClassName || mergeClass;
+        const adminClass = mergeClass || rawClassName || cleanText(rjson["21"] ?? "");
         let location = locCol ? cleanText(rec[locCol]) : "";
         if (!location && timeLocRaw) {
           location = extractLocationsFromTimeLocation(timeLocRaw);
@@ -750,7 +788,8 @@ class WorkingImporter {
           category_raw: catRaw,
           teacher,
           class_name: className,
-          admin_class: adminClass,
+          admin_class: mergeClass || adminClass,
+          ban_no: banNo,
           time_raw: timeRaw,
           location,
           source: "pre_schedule",

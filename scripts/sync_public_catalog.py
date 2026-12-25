@@ -33,7 +33,11 @@ DEFAULT_NOTICE_SRC = WORKSPACE_ROOT / "拾课v2" / "static" / "notice.json"
 
 TERM_262 = "2026-2027学年第二学期"
 DEFAULT_262_DIR = WORKSPACE_ROOT / "262学期"
-DEFAULT_262_PRE = DEFAULT_262_DIR / "262学期选课附件" / "附件4.262学期预排课表.xls"
+DEFAULT_262_PRE = (
+    DEFAULT_262_DIR / "262学期课表v4 20261225.xls"
+    if (DEFAULT_262_DIR / "262学期课表v4 20261225.xls").is_file()
+    else DEFAULT_262_DIR / "262学期选课附件" / "附件4.262学期预排课表.xls"
+)
 DEFAULT_262_GE = DEFAULT_262_DIR / "2026年通识课程库（含外校网课）2026年12月23日修订.xlsx"
 
 PUBLIC_SOURCES: tuple[str, ...] = ("pre_schedule", "general_education")
@@ -713,7 +717,11 @@ def _parse_262_pre_schedule(
         time_col = _find_column(cols, exact=["上课时间", "时间", "周次节次", "星期节次"])
         weeks_col = _find_column(cols, exact=["周次"], contains=["周次"])
         sec_col = _find_column(cols, exact=["节次"], contains=["节次"])
-        teacher_col = _find_column(cols, exact=["任课教师", "主讲教师姓名", "教师"], contains=["任课教师", "教师姓名", "教师"])
+        teacher_col = _find_column(
+            [c for c in cols if "部门" not in c and "学院" not in c and "单位" not in c and "工号" not in c],
+            exact=["任课教师", "主讲教师姓名", "教师"],
+            contains=["任课教师", "教师姓名", "教师"],
+        )
 
         # Skip scratch sheets (like Sheet2 / Sheet3) that lack schedule/time or credit/teacher columns
         has_course = bool(course_col or code_col or name_col)
@@ -727,7 +735,11 @@ def _parse_262_pre_schedule(
         class_col = _find_column(cols, exact=["上课班级名称", "班级名称"], contains=["上课班级"])
         merge_col = _find_column(cols, exact=["合班信息", "行政班级"], contains=["合班信息", "行政班级"])
         campus_col = _find_column(cols, exact=["校区"], contains=["校区"])
-        loc_col = _find_column(cols, exact=["上课地点", "地点"], contains=["上课地点"])
+        loc_col = _find_column(
+            [c for c in cols if "容量" not in c and "人数" not in c and "时间地点" not in c],
+            exact=["上课地点", "地点"],
+            contains=["上课地点"],
+        )
         teach_col = _find_column(cols, exact=["授课方式", "教学方式"], contains=["授课方式", "教学方式"])
         ban_col = _find_column(cols, exact=["上课班号", "班号"], contains=["班号"])
         note_col = _find_column(cols, exact=["备注"], contains=["备注"])

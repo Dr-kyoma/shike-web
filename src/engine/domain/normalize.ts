@@ -20,11 +20,15 @@ const HEADER_KEYWORDS: ReadonlySet<string> = new Set([
   "新学分",
   "类别",
   "课程类别",
+  "课程类别一",
+  "课程类别二",
   "学年学期",
   "学期",
   "模块",
   "周次",
   "节次",
+  "上课时间地点",
+  "任课教师",
 ]);
 
 export function cleanText(value: unknown): string {
@@ -238,10 +242,12 @@ export function findColumn(
   columns: Iterable<string>,
   exact: Iterable<string> = [],
   contains: Iterable<string> = [],
+  excludeContains: Iterable<string> = [],
 ): string | null {
   const colList = Array.from(columns);
   const exactNorm = new Set(Array.from(exact, (v) => compactText(v)));
   const containsNorm = Array.from(contains, (v) => compactText(v)).filter(Boolean);
+  const excludeNorm = Array.from(excludeContains, (v) => compactText(v)).filter(Boolean);
   for (const col of colList) {
     if (exactNorm.has(compactText(col))) {
       return col;
@@ -249,6 +255,9 @@ export function findColumn(
   }
   for (const col of colList) {
     const name = compactText(col);
+    if (excludeNorm.length > 0 && excludeNorm.some((ex) => name.includes(ex))) {
+      continue;
+    }
     if (containsNorm.some((token) => name.includes(token))) {
       return col;
     }
